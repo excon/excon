@@ -26,6 +26,11 @@ module Excon
       @downcased = {}
     end
 
+    def initialize_copy(other)
+      super
+      @downcased = @downcased.dup
+    end
+
     def [](key)
       @downcased[key.to_s.downcase]
     end
@@ -43,8 +48,9 @@ module Excon
     end
 
     def delete(key, &proc)
-      raw_delete(key, &proc)
-      @downcased.delete(key.to_s.downcase, &proc)
+      downcased_key = key.to_s.downcase
+      keys.each { |k| raw_delete(k) if k.to_s.casecmp?(downcased_key) }
+      @downcased.delete(downcased_key, &proc)
     end
 
     def fetch(key, default = nil, &proc)

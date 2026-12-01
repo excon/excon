@@ -37,6 +37,14 @@ class HeaderTest < Minitest::Test
     assert_equal 'yes', @headers.delete('extra')
   end
 
+  def test_delete_removes_key_as_received
+    @headers['Extra'] = 'yes'
+    @headers.delete('extra')
+
+    refute @headers.key?('Extra')
+    assert_equal %w[Exact-Case Another-Fixture], @headers.keys
+  end
+
   def test_delete_missing_key_calls_block
     assert_equal 'called with notpresent', @headers.delete('notpresent') { |key| "called with #{key}" }
   end
@@ -64,6 +72,23 @@ class HeaderTest < Minitest::Test
 
   def test_values_at_returns_nil_for_missing_keys
     assert_equal ['expected', nil], @headers.values_at('exact-case', 'missing-header')
+  end
+
+  def test_changes_to_copy_leave_original_alone
+    copy = @headers.dup
+    copy['Extra'] = 'yes'
+    copy.delete('Exact-Case')
+
+    assert_nil @headers['Extra']
+    assert_equal 'expected', @headers['Exact-Case']
+  end
+
+  def test_merge_leaves_original_alone
+    merged = @headers.merge('Extra' => 'yes')
+
+    assert_equal 'yes', merged['extra']
+    assert_nil @headers['extra']
+    refute @headers.key?('Extra')
   end
 end
 
