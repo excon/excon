@@ -45,6 +45,22 @@ class HeaderTest < Minitest::Test
     assert_equal %w[Exact-Case Another-Fixture], @headers.keys
   end
 
+  def test_delete_removes_every_spelling
+    @headers['Extra'] = 'a'
+    @headers['extra'] = 'b'
+    @headers.delete('EXTRA')
+
+    assert_equal %w[Exact-Case Another-Fixture], @headers.keys
+  end
+
+  def test_delete_compares_like_the_other_lookups
+    @headers['ß'] = '1'
+    @headers.delete('SS')
+
+    assert_equal '1', @headers['ß']
+    assert_includes @headers.keys, 'ß'
+  end
+
   def test_delete_missing_key_calls_block
     assert_equal 'called with notpresent', @headers.delete('notpresent') { |key| "called with #{key}" }
   end

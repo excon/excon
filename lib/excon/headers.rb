@@ -49,7 +49,7 @@ module Excon
 
     def delete(key, &proc)
       downcased_key = key.to_s.downcase
-      keys.each { |k| raw_delete(k) if k.to_s.casecmp?(downcased_key) }
+      keys.each { |k| raw_delete(k) if k.to_s.downcase == downcased_key }
       @downcased.delete(downcased_key, &proc)
     end
 
