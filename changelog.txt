@@ -1,6 +1,9 @@
 Unreleased
 ==========
 
+v1.13.0 2026-12-04
+==================
+
 - update bundled certs
 - more consistent delete, dup and merge for case insensitive headers
 - warn when an `https://` proxy URL is used, because excon connects to the proxy over plain TCP and sends the CONNECT request and any proxy credentials unencrypted (#997)
