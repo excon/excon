@@ -75,6 +75,40 @@ class RedirectFollowerTest < Minitest::Test
     assert_equal 'application/json', redirected[:headers]['Accept']
   end
 
+  def redirected_method(status, method)
+    redirected = nil
+    Excon.stub({ path: '/old' }, { headers: { 'Location' => '/new' }, status: status })
+    Excon.stub({ path: '/new' }) do |params|
+      redirected = params
+      { status: 200 }
+    end
+
+    Excon.new(
+      'http://127.0.0.1:9292',
+      middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower],
+      mock: true
+    ).request(method: method, path: '/old')
+
+    redirected[:method]
+  end
+
+  def test_keeps_head_when_redirect_changes_other_methods_to_get
+    [301, 302, 303].each do |status|
+      assert_equal :head, redirected_method(status, :head), "after a #{status}"
+    end
+  end
+
+  def test_keeps_head_given_as_uppercase_string
+    # excon accepts the method as 'HEAD' as well as :head
+    assert_equal 'head', redirected_method(303, 'HEAD').to_s.downcase
+  end
+
+  def test_changes_post_to_get_when_following_redirect
+    [301, 302, 303].each do |status|
+      assert_equal :get, redirected_method(status, :post), "after a #{status}"
+    end
+  end
+
   def redirected_headers(headers)
     redirected = nil
     stub_redirect('/old', '/new')
