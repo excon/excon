@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- keep a HEAD request as HEAD when RedirectFollower follows a 301, 302 or 303, instead of turning it into a GET that downloads the body
+
 v1.13.0 2026-12-04
 ==================
 

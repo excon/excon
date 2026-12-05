@@ -73,7 +73,9 @@ module Excon
             params.delete(:user)
 
             params[:headers] = datum[:headers].dup
-            if [301, 302, 303].include?(response[:status])
+            # A 301, 302 or 303 turns the request into a GET, except for a HEAD,
+            # which stays a HEAD (RFC 9110 15.4.2-15.4.4) so no body is downloaded
+            if [301, 302, 303].include?(response[:status]) && !datum[:method].to_s.casecmp?('HEAD')
               params[:method] = :get
               params.delete(:body)
               # The body is not sent again, so neither are the header fields describing it
