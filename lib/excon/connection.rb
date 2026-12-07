@@ -249,11 +249,12 @@ module Excon
     # @option params [String] :path appears after 'scheme://host:port/'
     # @option params [Hash]   :query appended to the 'scheme://host:port/path/' in the form of '?key=value'
     def request(params={}, &block)
-      # Set once the socket is left fit for the next request. Leaving early
-      # without passing through the rescue below (Timeout.timeout,
-      # Thread#raise, Thread#kill, Interrupt, throw) can leave a request
-      # half-written or a response unread on it, so ensure then resets it.
-      socket_reusable = false
+      # Cleared once the request has finished, has left its response for
+      # #requests to read, or has had its error handled. Leaving early without
+      # passing through the rescue below (Timeout.timeout, Thread#raise,
+      # Thread#kill, Interrupt, throw) can leave a request half-written or a
+      # response unread on the socket, so ensure then resets it.
+      needs_reset = true
 
       # @data has defaults, merge in new params to override
       datum = @data.merge(params)
@@ -337,16 +338,16 @@ module Excon
         end
 
         ensure_fiber_socket_is_released if fiber_sockets?
-        socket_reusable = true
+        needs_reset = false
         Excon::Response.new(datum[:response])
       else
         # the response is read later, by #requests
-        socket_reusable = true
+        needs_reset = false
         datum
       end
     rescue => error
       reset
-      socket_reusable = true
+      needs_reset = false
 
       # If we didn't get far enough to initialize datum and the middleware stack, just raise
       raise error if !datum
@@ -358,14 +359,14 @@ module Excon
         raise error
       end
     ensure
-      reset unless socket_reusable
+      reset if needs_reset
     end
 
     # Sends the supplied requests to the destination host using pipelining.
     # @param pipeline_params [Array<Hash>] An array of one or more optional params, override defaults set in Connection.new, see #request for details
     def requests(pipeline_params)
       # as in #request: reset unless every response was read
-      socket_reusable = false
+      needs_reset = true
 
       pipeline_params.each {|params| params.merge!(:pipeline => true, :persistent => true) }
       pipeline_params.last[:persistent] = @data[:persistent]
@@ -387,10 +388,10 @@ module Excon
       end
 
       ensure_fiber_socket_is_released if fiber_sockets?
-      socket_reusable = true
+      needs_reset = false
       responses
     ensure
-      reset unless socket_reusable
+      reset if needs_reset
     end
 
     # Sends the supplied requests to the destination host using pipelining in
