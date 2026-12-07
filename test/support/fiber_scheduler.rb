@@ -6,7 +6,7 @@
 # made from a single fiber.
 #
 #   scheduler = FiberScheduler.new
-#   scheduler.run { Excon.get('http://127.0.0.1:9292/') }
+#   scheduler.run_in_fiber { Excon.get('http://127.0.0.1:9292/') }
 #   scheduler.calls # => [:io_wait, ...]
 #
 # Like Async, io_wait returns false when the timeout is reached.
@@ -19,7 +19,7 @@ class FiberScheduler
 
   # Runs the block in a scheduled fiber on a new thread and returns its value
   # (or raises its error).
-  def run
+  def run_in_fiber
     thread = Thread.new do
       Thread.current.report_on_exception = false
       Fiber.set_scheduler(self)
