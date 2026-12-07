@@ -336,6 +336,7 @@ module Excon
           reset
         end
 
+        ensure_fiber_socket_is_released if fiber_sockets?
         socket_reusable = true
         Excon::Response.new(datum[:response])
       else
@@ -385,6 +386,7 @@ module Excon
         reset
       end
 
+      ensure_fiber_socket_is_released if fiber_sockets?
       socket_reusable = true
       responses
     ensure
@@ -520,7 +522,38 @@ module Excon
     end
 
     def socket(datum = @data)
-      sockets[@socket_key] ||= build_socket(datum)
+      sockets[@socket_key] ||= if fiber_sockets?
+                                 take_idle_socket_from_thread || build_socket(datum)
+                               else
+                                 build_socket(datum)
+                               end
+    end
+
+    def ensure_fiber_socket_is_released
+      return unless (socket = sockets.delete(@socket_key))
+      return if offer_idle_socket_to_thread(socket)
+
+      socket.close rescue nil
+    end
+
+    def take_idle_socket_from_thread
+      @sockets_mutex.synchronize { thread_sockets.delete(@socket_key) }
+    end
+
+    def offer_idle_socket_to_thread(socket)
+      @sockets_mutex.synchronize { thread_sockets[@socket_key] ||= socket }.equal?(socket)
+    end
+
+    def thread_sockets
+      @_excon_sockets[thread_sockets_key] ||= {}
+    end
+
+    def fiber_sockets
+      @_excon_sockets[fiber_sockets_key] ||= {}
+    end
+
+    def fiber_sockets?
+      @data[:thread_safe_sockets] && Fiber.current_scheduler
     end
 
     def build_socket(datum)
@@ -541,6 +574,7 @@ module Excon
       end
     end
 
+    # The socket cache for the current thread or fiber
     def sockets
       # Threads sharing this connection all read and write @_excon_sockets.
       # On a Ruby without a GVL (JRuby) concurrent updates can lose another
@@ -558,7 +592,9 @@ module Excon
           # threads at the same time to connect to the same destination, they may
           # stomp on each other's sockets.  This ensures every thread gets their
           # own socket cache, within the context of a single connection.
-          @_excon_sockets[thread_sockets_key] ||= {}
+          # Under a fiber scheduler, fibers on one thread take turns in the
+          # same way, so each fiber gets its own instead.
+          fiber_sockets? ? fiber_sockets : thread_sockets
         else
           @_excon_sockets ||= {}.compare_by_identity
         end
@@ -574,6 +610,10 @@ module Excon
       # key.
       Thread.current.thread_variable_get(:excon_thread_sockets_key) ||
         Thread.current.thread_variable_set(:excon_thread_sockets_key, Object.new)
+    end
+
+    def fiber_sockets_key
+      Fiber.current
     end
 
     def raise_socket_error(error)
