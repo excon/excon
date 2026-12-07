@@ -26,6 +26,18 @@ class FiberScheduler
     thread.value
   end
 
+  # Runs the block in a new thread, then runs the fibers it scheduled to the
+  # end. Raises the first error from the block or a fiber.
+  def run_in_thread
+    thread = Thread.new do
+      Thread.current.report_on_exception = false
+      Fiber.set_scheduler(self)
+      yield
+      run_waiting_fibers
+    end
+    thread.join
+  end
+
   def run_waiting_fibers
     until @waiting_fibers.empty?
       readable, writable = IO.select(waiting_ios(IO::READABLE), waiting_ios(IO::WRITABLE), nil, select_timeout)
