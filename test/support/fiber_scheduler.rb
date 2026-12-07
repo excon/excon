@@ -6,28 +6,28 @@
 # made from a single fiber.
 #
 #   scheduler = FiberScheduler.new
-#   FiberScheduler.run(scheduler) { Excon.get('http://127.0.0.1:9292/') }
+#   scheduler.run { Excon.get('http://127.0.0.1:9292/') }
 #   scheduler.calls # => [:io_wait, ...]
 #
 # Like Async, io_wait returns false when the timeout is reached.
 class FiberScheduler
   attr_reader :calls
 
-  # Runs the block in a non-blocking fiber of a new thread with the scheduler
-  # set, and returns its value (or raises its error).
-  def self.run(scheduler)
+  def initialize
+    @calls = []
+  end
+
+  # Runs the block in a scheduled fiber on a new thread and returns its value
+  # (or raises its error).
+  def run
     thread = Thread.new do
       Thread.current.report_on_exception = false
-      Fiber.set_scheduler(scheduler)
+      Fiber.set_scheduler(self)
       result = nil
       Fiber.schedule { result = yield }
       result
     end
     thread.value
-  end
-
-  def initialize
-    @calls = []
   end
 
   def io_wait(io, events, timeout)
