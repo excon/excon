@@ -520,8 +520,12 @@ module Excon
     end
 
     def socket(datum = @data)
+      sockets[@socket_key] ||= build_socket(datum)
+    end
+
+    def build_socket(datum)
       unix_proxy = datum[:proxy] ? datum[:proxy][:scheme] == UNIX : false
-      sockets[@socket_key] ||= if datum[:scheme] == UNIX || unix_proxy
+      if datum[:scheme] == UNIX || unix_proxy
         Excon::UnixSocket.new(datum)
       elsif datum[:socks5_proxy]
         # SOCKS5 proxy - use appropriate socket based on target scheme
