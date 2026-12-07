@@ -5,12 +5,12 @@
 # at a time and waits by blocking the thread, which is enough for a request
 # made from a single fiber.
 #
-#   scheduler = RecordingScheduler.new
-#   RecordingScheduler.run(scheduler) { Excon.get('http://127.0.0.1:9292/') }
+#   scheduler = FiberScheduler.new
+#   FiberScheduler.run(scheduler) { Excon.get('http://127.0.0.1:9292/') }
 #   scheduler.calls # => [:io_wait, ...]
 #
 # Like Async, io_wait returns false when the timeout is reached.
-class RecordingScheduler
+class FiberScheduler
   attr_reader :calls
 
   # Runs the block in a non-blocking fiber of a new thread with the scheduler
@@ -48,7 +48,7 @@ class RecordingScheduler
 
   # With only one fiber, nothing could wake a blocked one.
   def block(blocker, _timeout = nil)
-    raise NotImplementedError, "RecordingScheduler can't block on #{blocker.inspect}"
+    raise NotImplementedError, "FiberScheduler can't block on #{blocker.inspect}"
   end
 
   def unblock(_blocker, _fiber); end
@@ -56,7 +56,7 @@ class RecordingScheduler
   # Ruby 4.0+ calls this to interrupt a blocked fiber (as when another thread
   # closes an IO it waits on), which these tests don't do; 4.1 requires it.
   def fiber_interrupt(_fiber, exception)
-    raise NotImplementedError, "RecordingScheduler can't interrupt a fiber with #{exception.inspect}"
+    raise NotImplementedError, "FiberScheduler can't interrupt a fiber with #{exception.inspect}"
   end
 
   def fiber(&)
