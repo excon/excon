@@ -36,6 +36,14 @@ class ThreadSafetyTest < Minitest::Test
     assert_equal '1', long_thread.value
     assert_equal '2', short_thread.value
   end
+
+  def test_fibers_on_a_thread_use_its_socket
+    connection = Excon.new('http://127.0.0.1:9292')
+    thread_socket = connection.send(:socket)
+    fiber_socket = Fiber.new { connection.send(:socket) }.resume
+
+    assert thread_socket.equal?(fiber_socket), 'expected the fiber to use its thread\'s socket'
+  end
 end
 
 # Threads sharing a connection all go through its one socket-cache map. On

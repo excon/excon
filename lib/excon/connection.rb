@@ -558,11 +558,22 @@ module Excon
           # threads at the same time to connect to the same destination, they may
           # stomp on each other's sockets.  This ensures every thread gets their
           # own socket cache, within the context of a single connection.
-          @_excon_sockets[Thread.current] ||= {}
+          @_excon_sockets[thread_sockets_key] ||= {}
         else
           @_excon_sockets ||= {}.compare_by_identity
         end
       end
+    end
+
+    def thread_sockets_key
+      # Effectively Thread.current
+      # JRuby gives each fiber its own Thread.current instance, so we can't use
+      # Thread.current as a reliable key value in JRuby. However, these
+      # Thread.current instances share the same set of thread variables, so we
+      # simply store a new object on a named thread variable and use that as our
+      # key.
+      Thread.current.thread_variable_get(:excon_thread_sockets_key) ||
+        Thread.current.thread_variable_set(:excon_thread_sockets_key, Object.new)
     end
 
     def raise_socket_error(error)
