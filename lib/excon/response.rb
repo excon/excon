@@ -4,7 +4,7 @@ module Excon
 
     attr_accessor :data
 
-    # backwards compatability reader/writers
+    # backwards compatibility reader/writers
     def body=(new_body)
       @data[:body] = new_body
     end
