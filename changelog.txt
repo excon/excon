@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- when using a fiber scheduler (like Async), give each fiber its own socket so they can't stomp on each other (applies when thread_safe_sockets is true, the default)
 - keep a HEAD request as HEAD when RedirectFollower follows a 301, 302 or 303, instead of turning it into a GET that downloads the body
 
 v1.13.0 2026-12-04

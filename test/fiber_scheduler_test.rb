@@ -2,7 +2,7 @@
 
 require_relative 'test_helper'
 require_relative 'support/fake_socks5_server'
-require_relative 'support/recording_scheduler'
+require_relative 'support/fiber_scheduler'
 
 # Requests made from a non-blocking fiber, where Ruby hands socket waits to
 # the thread's fiber scheduler. Waiting with IO.select calls its io_select
@@ -18,11 +18,11 @@ class FiberSchedulerTest < Minitest::Test
 
   def setup
     super
-    @scheduler = RecordingScheduler.new
+    @scheduler = FiberScheduler.new
   end
 
   def test_read_waits_through_io_wait
-    response = RecordingScheduler.run(@scheduler) { connection.request(path: '/timeout') }
+    response = @scheduler.run_in_fiber { connection.request(path: '/timeout') }
 
     assert_equal 200, response.status
     assert_includes @scheduler.calls, :io_wait
@@ -35,7 +35,7 @@ class FiberSchedulerTest < Minitest::Test
     conn = connection(read_timeout: 0.001)
 
     error = assert_raises(Excon::Error::Timeout) do
-      RecordingScheduler.run(@scheduler) { conn.request(path: '/timeout') }
+      @scheduler.run_in_fiber { conn.request(path: '/timeout') }
     end
     assert_equal 'read timeout reached', error.message
   end
@@ -44,7 +44,7 @@ class FiberSchedulerTest < Minitest::Test
     proxy = FakeSOCKS5Server.new.start
     conn = connection(socks5_proxy: "127.0.0.1:#{proxy.port}")
 
-    response = RecordingScheduler.run(@scheduler) { conn.request(path: '/no-timeout') }
+    response = @scheduler.run_in_fiber { conn.request(path: '/no-timeout') }
 
     assert_equal 200, response.status
     refute_includes @scheduler.calls, :io_select
@@ -57,7 +57,7 @@ class FiberSchedulerTest < Minitest::Test
     proxy = FakeSOCKS5Server.new.start
     conn = connection(socks5_proxy: "127.0.0.1:#{proxy.port}", read_timeout: nil)
 
-    response = RecordingScheduler.run(@scheduler) { conn.request(path: '/no-timeout') }
+    response = @scheduler.run_in_fiber { conn.request(path: '/no-timeout') }
 
     assert_equal 200, response.status
     refute_includes @scheduler.calls, :io_select
