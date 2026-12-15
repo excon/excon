@@ -249,11 +249,12 @@ module Excon
     # @option params [String] :path appears after 'scheme://host:port/'
     # @option params [Hash]   :query appended to the 'scheme://host:port/path/' in the form of '?key=value'
     def request(params={}, &block)
-      # Set once the socket is left fit for the next request. Leaving early
-      # without passing through the rescue below (Timeout.timeout,
-      # Thread#raise, Thread#kill, Interrupt, throw) can leave a request
-      # half-written or a response unread on it, so ensure then resets it.
-      socket_reusable = false
+      # Cleared once the request has finished, has left its response for
+      # #requests to read, or has had its error handled. Leaving early without
+      # passing through the rescue below (Timeout.timeout, Thread#raise,
+      # Thread#kill, Interrupt, throw) can leave a request half-written or a
+      # response unread on the socket, so ensure then resets it.
+      needs_reset = true
 
       # @data has defaults, merge in new params to override
       datum = @data.merge(params)
@@ -336,16 +337,17 @@ module Excon
           reset
         end
 
-        socket_reusable = true
+        ensure_fiber_socket_is_released if fiber_sockets?
+        needs_reset = false
         Excon::Response.new(datum[:response])
       else
         # the response is read later, by #requests
-        socket_reusable = true
+        needs_reset = false
         datum
       end
     rescue => error
       reset
-      socket_reusable = true
+      needs_reset = false
 
       # If we didn't get far enough to initialize datum and the middleware stack, just raise
       raise error if !datum
@@ -357,14 +359,14 @@ module Excon
         raise error
       end
     ensure
-      reset unless socket_reusable
+      reset if needs_reset
     end
 
     # Sends the supplied requests to the destination host using pipelining.
     # @param pipeline_params [Array<Hash>] An array of one or more optional params, override defaults set in Connection.new, see #request for details
     def requests(pipeline_params)
       # as in #request: reset unless every response was read
-      socket_reusable = false
+      needs_reset = true
 
       pipeline_params.each {|params| params.merge!(:pipeline => true, :persistent => true) }
       pipeline_params.last[:persistent] = @data[:persistent]
@@ -385,10 +387,11 @@ module Excon
         reset
       end
 
-      socket_reusable = true
+      ensure_fiber_socket_is_released if fiber_sockets?
+      needs_reset = false
       responses
     ensure
-      reset unless socket_reusable
+      reset if needs_reset
     end
 
     # Sends the supplied requests to the destination host using pipelining in
@@ -520,8 +523,43 @@ module Excon
     end
 
     def socket(datum = @data)
+      sockets[@socket_key] ||= if fiber_sockets?
+                                 take_idle_socket_from_thread || build_socket(datum)
+                               else
+                                 build_socket(datum)
+                               end
+    end
+
+    def ensure_fiber_socket_is_released
+      return unless (socket = sockets.delete(@socket_key))
+      return if offer_idle_socket_to_thread(socket)
+
+      socket.close rescue nil
+    end
+
+    def take_idle_socket_from_thread
+      @sockets_mutex.synchronize { thread_sockets.delete(@socket_key) }
+    end
+
+    def offer_idle_socket_to_thread(socket)
+      @sockets_mutex.synchronize { thread_sockets[@socket_key] ||= socket }.equal?(socket)
+    end
+
+    def thread_sockets
+      @_excon_sockets[thread_sockets_key] ||= {}
+    end
+
+    def fiber_sockets
+      @_excon_sockets[fiber_sockets_key] ||= {}
+    end
+
+    def fiber_sockets?
+      @data[:thread_safe_sockets] && Fiber.current_scheduler
+    end
+
+    def build_socket(datum)
       unix_proxy = datum[:proxy] ? datum[:proxy][:scheme] == UNIX : false
-      sockets[@socket_key] ||= if datum[:scheme] == UNIX || unix_proxy
+      if datum[:scheme] == UNIX || unix_proxy
         Excon::UnixSocket.new(datum)
       elsif datum[:socks5_proxy]
         # SOCKS5 proxy - use appropriate socket based on target scheme
@@ -537,6 +575,7 @@ module Excon
       end
     end
 
+    # The socket cache for the current thread or fiber
     def sockets
       # Threads sharing this connection all read and write @_excon_sockets.
       # On a Ruby without a GVL (JRuby) concurrent updates can lose another
@@ -554,11 +593,28 @@ module Excon
           # threads at the same time to connect to the same destination, they may
           # stomp on each other's sockets.  This ensures every thread gets their
           # own socket cache, within the context of a single connection.
-          @_excon_sockets[Thread.current] ||= {}
+          # Under a fiber scheduler, fibers on one thread take turns in the
+          # same way, so each fiber gets its own instead.
+          fiber_sockets? ? fiber_sockets : thread_sockets
         else
           @_excon_sockets ||= {}.compare_by_identity
         end
       end
+    end
+
+    def thread_sockets_key
+      # Effectively Thread.current
+      # JRuby gives each fiber its own Thread.current instance, so we can't use
+      # Thread.current as a reliable key value in JRuby. However, these
+      # Thread.current instances share the same set of thread variables, so we
+      # simply store a new object on a named thread variable and use that as our
+      # key.
+      Thread.current.thread_variable_get(:excon_thread_sockets_key) ||
+        Thread.current.thread_variable_set(:excon_thread_sockets_key, Object.new)
+    end
+
+    def fiber_sockets_key
+      Fiber.current
     end
 
     def raise_socket_error(error)
