@@ -1,6 +1,9 @@
 Unreleased
 ==========
 
+v1.14.0 2026-12-18
+==================
+
 - with thread_safe_sockets (the default), give each fiber its own sockets, not just each thread, so fibers sharing a connection in one thread no longer write to or read from each other's socket. A connection used from many short-lived fibers (e.g. Async tasks) now opens a socket per fiber, which stays open until the fiber is garbage collected
 - keep a HEAD request as HEAD when RedirectFollower follows a 301, 302 or 303, instead of turning it into a GET that downloads the body
 
