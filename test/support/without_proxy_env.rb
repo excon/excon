@@ -8,7 +8,10 @@
 #     include WithoutProxyEnv
 #   end
 module WithoutProxyEnv
-  PROXY_ENV_KEYS = %w[http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY].freeze
+  PROXY_ENV_KEYS = %w[
+    http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY
+    CGI_HTTP_PROXY REQUEST_METHOD
+  ].freeze
 
   def setup
     super

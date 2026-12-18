@@ -269,6 +269,58 @@ class ProxyFromPartialEnvironmentTest < Minitest::Test
   end
 end
 
+# Under CGI (REQUEST_METHOD set), HTTP_PROXY holds the request's Proxy header,
+# so it is attacker-controlled ("httpoxy") and must not pick the proxy.
+class ProxyFromCgiEnvironmentTest < Minitest::Test
+  include WithoutProxyEnv
+
+  def setup
+    super
+    ENV['REQUEST_METHOD'] = 'GET'
+  end
+
+  def test_uppercase_http_proxy_is_ignored
+    ENV['HTTP_PROXY'] = 'http://attacker:8080'
+
+    assert_nil Excon.new('http://foo.com').data[:proxy]
+  end
+
+  def test_uppercase_http_proxy_is_ignored_for_https_fallback
+    ENV['HTTP_PROXY'] = 'http://attacker:8080'
+
+    assert_nil Excon.new('https://foo.com').data[:proxy]
+  end
+
+  def test_cgi_http_proxy_is_used
+    ENV['HTTP_PROXY'] = 'http://attacker:8080'
+    ENV['CGI_HTTP_PROXY'] = 'http://myproxy:8080'
+
+    assert_equal 'myproxy', Excon.new('http://foo.com').data[:proxy][:host]
+  end
+
+  def test_lowercase_http_proxy_is_used
+    ENV['http_proxy'] = 'http://myproxy:8080'
+
+    assert_equal 'myproxy', Excon.new('http://foo.com').data[:proxy][:host]
+  end
+
+  # only on a case-sensitive ENV can both be set; lowercase is the admin's
+  def test_lowercase_http_proxy_is_used_alongside_uppercase
+    skip 'ENV is case-insensitive here' if Gem.win_platform?
+    ENV['http_proxy'] = 'http://myproxy:8080'
+    ENV['HTTP_PROXY'] = 'http://attacker:8080'
+
+    assert_equal 'myproxy', Excon.new('http://foo.com').data[:proxy][:host]
+  end
+
+  # HTTPS_PROXY can't come from a request header (CGI only adds HTTP_ names)
+  def test_https_proxy_is_used
+    ENV['HTTPS_PROXY'] = 'http://mysecureproxy:8081'
+
+    assert_equal 'mysecureproxy', Excon.new('https://foo.com').data[:proxy][:host]
+  end
+end
+
 # How no_proxy entries are matched against the host.
 class NoProxyEnvironmentTest < Minitest::Test
   include WithoutProxyEnv

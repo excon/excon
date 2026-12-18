@@ -609,10 +609,25 @@ module Excon
       unless no_proxy_env && no_proxy_list.index { |h| proxy_match_host_port(h[0], h[1]) }
         if @data[:scheme] == HTTPS && (ENV.has_key?('https_proxy') || ENV.has_key?('HTTPS_PROXY'))
           @data[:proxy] = ENV['https_proxy'] || ENV['HTTPS_PROXY']
-        elsif (ENV.has_key?('http_proxy') || ENV.has_key?('HTTP_PROXY'))
-          @data[:proxy] = ENV['http_proxy'] || ENV['HTTP_PROXY']
+        elsif (http_proxy = http_proxy_from_env)
+          @data[:proxy] = http_proxy
         end
       end
+    end
+
+    # Under CGI (REQUEST_METHOD is set), the server puts a request's Proxy
+    # header in HTTP_PROXY, so an attacker could pick the proxy ("httpoxy").
+    # There, like Ruby's URI::Generic#find_proxy, trust only a lowercase
+    # http_proxy that can't be the header, falling back to CGI_HTTP_PROXY.
+    def http_proxy_from_env
+      return ENV['http_proxy'] || ENV.fetch('HTTP_PROXY', nil) unless ENV.key?('REQUEST_METHOD')
+
+      entries = ENV.to_hash.select { |key, _| key.casecmp?('http_proxy') }
+      # With one entry, ENV may be case-insensitive (Windows), where
+      # http_proxy and HTTP_PROXY are the same variable, so trust it only if
+      # it can't be read as HTTP_PROXY. More than one means they're distinct.
+      http_proxy = entries['http_proxy'] if entries.length > 1 || ENV.fetch('HTTP_PROXY', nil).nil?
+      http_proxy || ENV.fetch('CGI_HTTP_PROXY', nil)
     end
 
     def setup_proxy
