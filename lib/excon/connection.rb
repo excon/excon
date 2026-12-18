@@ -550,11 +550,10 @@ module Excon
         if @data[:thread_safe_sockets]
           @_excon_sockets ||= ObjectSpace::WeakKeyMap.new
 
-          # In a multi-threaded world, if the same connection is used by multiple
-          # threads at the same time to connect to the same destination, they may
-          # stomp on each other's sockets.  This ensures every thread gets their
-          # own socket cache, within the context of a single connection.
-          @_excon_sockets[Thread.current] ||= {}
+          # Threads or fibers sharing one socket would interleave their
+          # requests and could read each other's responses, so each fiber
+          # (and so each thread, through its root fiber) gets its own sockets.
+          @_excon_sockets[Fiber.current] ||= {}
         else
           @_excon_sockets ||= {}.compare_by_identity
         end

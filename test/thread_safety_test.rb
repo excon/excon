@@ -23,6 +23,16 @@ class ThreadSafetyTest < Minitest::Test
 
   test_server :webrick, 'thread_safety.ru'
 
+  # Put before the default middlewares, so it runs after the request is
+  # written and before ResponseParser reads the response: the fiber yields
+  # with its response still unread on its socket.
+  class PauseBeforeResponse < Excon::Middleware::Base
+    def response_call(datum)
+      Fiber.yield
+      @stack.response_call(datum)
+    end
+  end
+
   def test_concurrent_requests_on_one_connection_each_get_their_own_response
     connection = Excon.new('http://127.0.0.1:9292')
 
@@ -35,6 +45,20 @@ class ThreadSafetyTest < Minitest::Test
 
     assert_equal '1', long_thread.value
     assert_equal '2', short_thread.value
+  end
+
+  def test_fibers_in_one_thread_each_get_their_own_response
+    connection = Excon.new('http://127.0.0.1:9292')
+    paused = Fiber.new do
+      connection.request(path: '/id/1/wait/0', middlewares: [PauseBeforeResponse] + Excon.defaults[:middlewares]).body
+    end
+
+    # the paused fiber has sent its request and not read the response; a
+    # shared socket would give this request that response ('1') instead
+    paused.resume
+    assert_equal '2', connection.request(path: '/id/2/wait/0').body
+
+    assert_equal '1', paused.resume
   end
 end
 
