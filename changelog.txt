@@ -1,6 +1,9 @@
 Unreleased
 ==========
 
+v1.15.0 2026-12-18
+==================
+
 - under CGI (when REQUEST_METHOD is set), ignore the HTTP_PROXY environment variable, which a CGI server sets from the request's Proxy header, so a client can't choose the proxy ("httpoxy"). Lowercase http_proxy is still used where it can't be the header; otherwise set CGI_HTTP_PROXY
 
 v1.14.0 2026-12-18
