@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- with nonblock: false, apply connect_timeout to the TLS handshake again, which could otherwise wait forever on a server that never answers it
 - close the socket when a connection fails to open (a connect timeout, a failed SOCKS5 handshake, a proxy refusing CONNECT, a failed TLS handshake or certificate check), rather than leaving it open until garbage collected
 
 v1.15.0 2026-12-18

@@ -153,7 +153,10 @@ module Excon
             select_with_timeout(@socket, :connect_write) && retry
           end
         else
-          @socket.connect
+          # a blocking connect waits for no timeout of its own
+          Timeout.timeout(@data[:connect_timeout]) do
+            @socket.connect
+          end
         end
       rescue Errno::ETIMEDOUT, Timeout::Error
         raise Excon::Errors::Timeout.new('connect timeout reached')
