@@ -163,6 +163,15 @@ module Excon
       if @data[:ssl_verify_peer]
         @socket.post_connection_check(@data[:ssl_verify_peer_host] || @data[:host])
       end
+    rescue Exception # rubocop:disable Lint/RescueException -- also on interrupts and timeouts
+      # nothing else holds the socket of a connection that failed to open, so
+      # close it rather than leave it open until garbage collected
+      begin
+        @socket&.close
+      rescue StandardError
+        # raise the error that failed the connection, not one from closing
+      end
+      raise
     end
 
     private
