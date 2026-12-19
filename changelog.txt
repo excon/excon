@@ -1,7 +1,7 @@
 Unreleased
 ==========
 
-- close the socket when an HTTPS connection fails to open (a proxy refusing CONNECT, a failed TLS handshake or certificate check), rather than leaving it open until garbage collected
+- close the socket when a connection fails to open (a connect timeout, a failed SOCKS5 handshake, a proxy refusing CONNECT, a failed TLS handshake or certificate check), rather than leaving it open until garbage collected
 
 v1.15.0 2026-12-18
 ==================

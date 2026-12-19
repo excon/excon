@@ -59,6 +59,9 @@ module Excon
       @backend_eof = false
 
       connect
+    rescue Exception # rubocop:disable Lint/RescueException -- also on interrupts and timeouts
+      close_after_failed_connect
+      raise
     end
 
     def read(max_length = nil)
@@ -187,6 +190,10 @@ module Excon
           end
         rescue SystemCallError => exception
           socket&.close rescue nil
+        ensure
+          # close a socket that did not connect, also when the wait for it to
+          # connect timed out, as nothing else holds it
+          socket.close if socket && !socket.equal?(@socket) && !socket.closed?
         end
       end
 
@@ -349,6 +356,14 @@ module Excon
       raise e if e.is_a?(OpenSSL::SSL::SSLError) && e.message != 'write would block'
 
       select_with_timeout(@socket, :write) && retry
+    end
+
+    # nothing else holds the socket of a connection that failed to open, so
+    # close it rather than leave it open until garbage collected
+    def close_after_failed_connect
+      @socket&.close
+    rescue StandardError
+      # raise the error that failed the connection, not one from closing
     end
 
     def select_with_timeout(socket, type)
