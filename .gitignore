@@ -11,3 +11,5 @@ doc
 rdoc
 pkg
 Gemfile.lock
+.claude/settings.local.json
+.claude/worktrees/
