@@ -196,3 +196,39 @@ class ResponseHeaderTest < Minitest::Test
     assert_equal 'Not Found', get('/not-found').reason_phrase
   end
 end
+
+# Excon::Response.parse_headers, read from a StringIO instead of a socket.
+class ResponseParseHeadersTest < Minitest::Test
+  def test_repeated_header_values_are_joined
+    headers = parse_headers("X-Dup: one\r\nX-Dup: two\r\nX-Dup: three\r\n\r\n")
+    assert_equal 'one, two, three', headers['X-Dup']
+  end
+
+  def test_repeated_header_with_different_casing_keeps_one_key
+    headers = parse_headers("X-Dup: one\r\nx-dup: two\r\n\r\n")
+    assert_equal 'one, two', headers['X-Dup']
+    # stored once, under the first spelling
+    assert_equal ['X-Dup'], headers.keys
+  end
+
+  def test_many_repeated_headers_parse_in_linear_time
+    # 2 MiB of one header name took seconds when each line recopied the
+    # merged value; appending in place takes a few milliseconds
+    line = "X-Dup: #{'v' * 55}\r\n"
+    count = 2 * 1024 * 1024 / line.bytesize
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    headers = parse_headers(line * count + "\r\n")
+    elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+
+    assert_equal count, headers['X-Dup'].split(', ').size
+    assert_operator elapsed, :<, 1
+  end
+
+  private
+
+  def parse_headers(data)
+    datum = { response: { headers: Excon::Headers.new, cookies: [] } }
+    Excon::Response.parse_headers(StringIO.new(data), datum)
+    datum[:response][:headers]
+  end
+end

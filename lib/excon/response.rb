@@ -174,8 +174,13 @@ module Excon
         else
           key, value = data.split(':', 2)
           raise Excon::Error::ResponseParse, 'malformed header' unless value
-          # add key/value or append value to existing values
-          datum[:response][:headers][key] = ([datum[:response][:headers][key]] << value.strip).compact.join(', ')
+          # add key/value or append value to existing values, in place so
+          # repeated header names don't recopy the merged value each time
+          if (existing = datum[:response][:headers][key])
+            existing << ', ' << value.strip
+          else
+            datum[:response][:headers][key] = value.strip
+          end
           if key.casecmp?('Set-Cookie')
             datum[:response][:cookies] << value.strip
           end
