@@ -1,6 +1,9 @@
 Unreleased
 ==========
 
+v1.17.0 2026-12-19
+==================
+
 - merge a repeated response header name by appending in place, so parsing takes linear rather than quadratic time; a server sending megabytes of one repeated header could hold a client's CPU for minutes, past :timeout. A name repeated with different casing now ends up under one key with the full value
 
 v1.16.0 2026-12-19
