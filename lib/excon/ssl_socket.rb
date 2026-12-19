@@ -153,7 +153,10 @@ module Excon
             select_with_timeout(@socket, :connect_write) && retry
           end
         else
-          @socket.connect
+          # a blocking connect waits for no timeout of its own
+          Timeout.timeout(@data[:connect_timeout]) do
+            @socket.connect
+          end
         end
       rescue Errno::ETIMEDOUT, Timeout::Error
         raise Excon::Errors::Timeout.new('connect timeout reached')
@@ -163,6 +166,9 @@ module Excon
       if @data[:ssl_verify_peer]
         @socket.post_connection_check(@data[:ssl_verify_peer_host] || @data[:host])
       end
+    rescue Exception # rubocop:disable Lint/RescueException -- also on interrupts and timeouts
+      close_after_failed_connect
+      raise
     end
 
     private
