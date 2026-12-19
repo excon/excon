@@ -8,6 +8,8 @@ require 'zlib'
 # Accept-Encoding, then decodes a gzip or deflate body and removes that
 # encoding from Content-Encoding. It leaves the response alone when the last
 # encoding applied is one it doesn't know, or when a :response_block is used.
+# A decoded body larger than :decompression_limit (64 MiB by default, nil for
+# no limit) is rejected.
 #
 # The server's /echo/content-encoded returns the request body encoded with
 # the last of gzip, deflate or deflate-raw it finds in Accept-Encoding (or
@@ -60,6 +62,55 @@ class DecompressTest < Minitest::Test
     assert_equal 'deflate', response.headers['Content-Encoding-Sent']
     assert_equal '', response.headers['Content-Encoding']
     assert_equal 'hello world', response.body
+  end
+
+  # Errors raised while handling a response reach the caller wrapped in
+  # Excon::Error::Socket, with the original as socket_error.
+  def assert_over_decompression_limit(limit, &)
+    error = assert_raises(Excon::Error::Socket, &)
+
+    assert_instance_of Excon::Error::ResponseParse, error.socket_error
+    assert_match "decompressed response exceeds #{limit}-byte decompression_limit", error.message
+  end
+
+  def test_gzip_over_decompression_limit_is_rejected
+    assert_over_decompression_limit(4) do
+      content_encoded(headers: { 'Accept-Encoding' => 'gzip' }, decompression_limit: 4)
+    end
+  end
+
+  def test_deflate_over_decompression_limit_is_rejected
+    assert_over_decompression_limit(4) do
+      content_encoded(headers: { 'Accept-Encoding' => 'deflate' }, decompression_limit: 4)
+    end
+  end
+
+  def test_raw_deflate_over_decompression_limit_is_rejected
+    # raw deflate fails as zlib first, then is retried as raw: both are limited
+    assert_over_decompression_limit(4) do
+      content_encoded(headers: { 'Accept-Encoding' => 'deflate-raw' }, decompression_limit: 4)
+    end
+  end
+
+  def test_body_at_decompression_limit_is_decompressed
+    response = content_encoded(decompression_limit: 'hello world'.bytesize)
+
+    assert_equal 'hello world', response.body
+  end
+
+  def test_nil_decompression_limit_is_unlimited
+    response = content_encoded(decompression_limit: nil)
+
+    assert_equal 'hello world', response.body
+  end
+
+  def test_invalid_decompression_limit_is_rejected
+    error = assert_raises(Excon::Error::Socket) do
+      content_encoded(decompression_limit: '64MB')
+    end
+
+    assert_instance_of Excon::Error::InvalidParameter, error.socket_error
+    assert_match 'decompression_limit must be a non-negative integer or nil', error.message
   end
 
   def test_only_the_last_encoding_is_removed
@@ -132,5 +183,30 @@ class DecompressStubTest < Minitest::Test
     response = Excon.new('http://example.com', mock: true).request(method: :get)
 
     assert_equal 'body', response.body
+  end
+
+  # gzip of `size` bytes of 'A', written in chunks so the plain body is never
+  # held in memory at once
+  def gzipped_as(size)
+    io = StringIO.new(''.b)
+    writer = Zlib::GzipWriter.new(io)
+    chunk = 'A' * (1024 * 1024)
+    (size / chunk.bytesize).times { writer.write(chunk) }
+    writer.write('A' * (size % chunk.bytesize))
+    writer.close
+    io.string
+  end
+
+  def test_default_decompression_limit_rejects_a_larger_body
+    limit = Excon::DEFAULT_DECOMPRESSION_LIMIT
+    body = gzipped_as(limit + 1)
+    Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'gzip' }, status: 200 })
+
+    error = assert_raises(Excon::Error::Socket) do
+      Excon.new('http://example.com', mock: true).request(method: :get)
+    end
+
+    assert_instance_of Excon::Error::ResponseParse, error.socket_error
+    assert_match "decompressed response exceeds #{limit}-byte decompression_limit", error.message
   end
 end

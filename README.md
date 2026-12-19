@@ -149,6 +149,9 @@ connection = Excon.new('http://geemus.com/', :omit_default_port => true)
 # accept gzip encoding
 connection = Excon.new('http://geemus.com/', :headers => { "Accept-Encoding" => "gzip" })
 
+# change the buffered decompression limit (64 MiB by default; nil disables the limit)
+connection = Excon.new('http://geemus.com/', :decompression_limit => 128 * 1024 * 1024)
+
 # turn off peer verification (less secure)
 Excon.defaults[:ssl_verify_peer] = false
 connection = Excon.new('https://...')

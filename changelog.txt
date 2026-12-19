@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- limit buffered response decompression to 64 MiB by default (Excon::Error::Socket wrapping Excon::Error::ResponseParse when exceeded); :decompression_limit changes the cap and nil disables it. Before, a small gzip or deflate response could decompress to gigabytes and exhaust memory. Responses read with a :response_block are not decompressed, so are unaffected
+
 v1.17.0 2026-12-19
 ==================
 

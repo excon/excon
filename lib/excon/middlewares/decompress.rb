@@ -6,6 +6,10 @@ module Excon
       INFLATE_ZLIB_OR_GZIP  = 47 # Zlib::MAX_WBITS + 32
       INFLATE_RAW           = -15 # Zlib::MAX_WBITS * -1
 
+      def self.valid_parameter_keys
+        [:decompression_limit]
+      end
+
       def request_call(datum)
         unless datum.key?(:response_block)
           key = datum[:headers].keys.detect { |k| k.to_s.casecmp?('Accept-Encoding') } || 'Accept-Encoding'
@@ -18,21 +22,60 @@ module Excon
         body = datum[:response][:body]
         if !(datum.key?(:response_block) || body.nil? || body.empty?) &&
            (key = datum[:response][:headers].keys.detect { |k| k.casecmp?('Content-Encoding') })
+          limit = datum.fetch(:decompression_limit, Excon::DEFAULT_DECOMPRESSION_LIMIT)
+          validate_limit(limit)
           encodings = Utils.split_header_value(datum[:response][:headers][key])
           if encodings&.last&.casecmp?('deflate')
             datum[:response][:body] = begin
-              Zlib::Inflate.new(INFLATE_ZLIB_OR_GZIP).inflate(body)
+              inflate(body, INFLATE_ZLIB_OR_GZIP, limit)
             rescue Zlib::DataError # fallback to raw on error
-              Zlib::Inflate.new(INFLATE_RAW).inflate(body)
+              inflate(body, INFLATE_RAW, limit)
             end
             encodings.pop
           elsif encodings&.last&.casecmp?('gzip') || encodings&.last&.casecmp?('x-gzip')
-            datum[:response][:body] = Zlib::GzipReader.new(StringIO.new(body)).read
+            datum[:response][:body] = gunzip(body, limit)
             encodings.pop
           end
           datum[:response][:headers][key] = encodings.join(', ')
         end
         @stack.response_call(datum)
+      end
+
+      private
+
+      def inflate(body, window_bits, limit)
+        inflater = Zlib::Inflate.new(window_bits)
+        decoded = String.new(encoding: Encoding::BINARY)
+        inflater.inflate(body) do |chunk|
+          check_limit(decoded.bytesize + chunk.bytesize, limit)
+          decoded << chunk
+        end
+        decoded
+      ensure
+        inflater&.close
+      end
+
+      def gunzip(body, limit)
+        reader = Zlib::GzipReader.new(StringIO.new(body))
+        decoded = limit.nil? ? reader.read : reader.read(limit + 1)
+        check_limit(decoded.bytesize, limit)
+        decoded
+      ensure
+        reader&.close
+      end
+
+      def check_limit(size, limit)
+        return if limit.nil? || size <= limit
+
+        raise Excon::Error::ResponseParse,
+              "decompressed response exceeds #{limit}-byte decompression_limit"
+      end
+
+      def validate_limit(limit)
+        return if limit.nil? || (limit.is_a?(Integer) && !limit.negative?)
+
+        raise Excon::Error::InvalidParameter,
+              'decompression_limit must be a non-negative integer or nil'
       end
     end
   end
