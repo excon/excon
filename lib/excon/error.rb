@@ -60,6 +60,7 @@ or:
     class InvalidMethod < InvalidParameter; end
     class InvalidPath < InvalidParameter; end
     class InvalidQuery < InvalidParameter; end
+    class InvalidBody < InvalidParameter; end
 
     class Timeout < Error; end
     class ResponseParse < Error; end

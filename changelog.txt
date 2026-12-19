@@ -1,6 +1,12 @@
 Unreleased
 ==========
 
+- set request framing from the body excon writes. A caller Content-Length header, in any letter case, is replaced with the body's size, or dropped for :request_block. A value shorter than the body can no longer make the rest of the body read as a second request (request smuggling; on persistent connections, responses paired with the wrong requests). Affects 0.5.7 and later
+- BREAKING: raise Excon::Error::InvalidHeaderValue for a caller Transfer-Encoding header in any letter case, before anything is sent. excon used to send it alongside its own Content-Length, so a body could end its chunked framing early and smuggle a request. Dropping the header instead would silently send a pre-chunked body as data. Pass :request_block to send a chunked body; Transfer-Encoding: chunked alongside :request_block is still accepted
+- send a body whose size can't be known (a pipe, FIFO, socket, or object without #size) with the caller's Content-Length, or Content-Length: 0 if there is none, and write no more of the body than that. The caller's value must be a single non-negative integer, or Excon::Error::InvalidHeaderValue is raised. Before, excon wrote the whole body whatever the Content-Length said
+- raise Excon::Error::InvalidBody and close the connection when a body is shorter than its Content-Length, or its #read returns more bytes than asked for
+- a GET without a body no longer sends a caller Content-Length
+
 v1.18.0 2026-12-19
 ==================
 

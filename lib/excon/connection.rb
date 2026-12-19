@@ -153,22 +153,44 @@ module Excon
           # finish first line with "HTTP/1.1\r\n"
           request << HTTP_1_1
 
+          # excon writes the body, so it also sets the framing headers: a caller
+          # Content-Length or Transfer-Encoding (in any letter case) that disagreed
+          # with the bytes written would let the rest of the body be read as another
+          # request. The headers are built in a copy, leaving datum[:headers] as the
+          # caller gave them.
+          caller_lengths = []
+          headers = datum[:headers].reject do |key, value|
+            if key.to_s.casecmp?('Transfer-Encoding')
+              # excon chunks a :request_block itself, so a matching header is harmless;
+              # any other body would be sent as-is, so refuse rather than corrupt it
+              codings = [value].flatten.map { |coding| coding.to_s.strip }
+              unless datum.key?(:request_block) && codings.size == 1 && codings.first.casecmp?('chunked')
+                raise Excon::Error::InvalidHeaderValue,
+                      "Transfer-Encoding #{value.inspect} is set by excon; " \
+                      'pass :request_block to send a chunked body'
+              end
+              true
+            elsif key.to_s.casecmp?('Content-Length')
+              caller_lengths.concat([value].flatten)
+              true
+            end
+          end
+
           if datum.has_key?(:request_block)
-            datum[:headers]['Transfer-Encoding'] = 'chunked'
+            headers['Transfer-Encoding'] = 'chunked'
           else
             body = datum[:body].is_a?(String) ? StringIO.new(datum[:body]) : datum[:body]
 
             # The HTTP spec isn't clear on it, but specifically, GET requests don't usually send bodies;
             # if they don't, sending Content-Length:0 can cause issues.
             unless datum[:method].to_s.casecmp?('GET') && body.nil?
-              unless datum[:headers].has_key?('Content-Length')
-                datum[:headers]['Content-Length'] = detect_content_length(body)
-              end
+              content_length = body_size(body) || caller_content_length(caller_lengths) || 0
+              headers['Content-Length'] = content_length
             end
           end
 
           # add headers to request
-          request << Utils.headers_hash_to_s(datum[:headers])
+          request << Utils.headers_hash_to_s(headers)
 
           # add additional "\r\n" to indicate end of headers
           request << CR_NL
@@ -195,19 +217,7 @@ module Excon
               body.rewind  rescue nil
             end
 
-            # if request + headers is less than chunk size, fill with body
-            request = binary_encode(request)
-            chunk = body.read([datum[:chunk_size] - request.length, 0].max)
-            if chunk
-              chunk = binary_encode(chunk)
-              socket(datum).write(request << chunk)
-            else
-              socket(datum).write(request) # write out request + headers
-            end
-
-            while (chunk = body.read(datum[:chunk_size]))
-              socket(datum).write(chunk)
-            end
+            write_sized_body(datum, binary_encode(request), body, content_length)
           end
         end
       rescue => error
@@ -451,16 +461,77 @@ module Excon
 
     private
 
-    def detect_content_length(body)
-      if body.respond_to?(:size)
-        # IO object: File, Tempfile, StringIO, etc.
-        body.size
-      elsif body.respond_to?(:stat)
-        # for 1.8.7 where file does not have size
-        body.stat.size
-      else
+    # The byte size of a request body, or nil if it can't be known up front:
+    # a pipe, FIFO, device, or socket reports a size of 0 whatever it holds.
+    def body_size(body)
+      if body.nil?
         0
+      elsif body.respond_to?(:stat)
+        # File, Tempfile, IO
+        stat = body.stat
+        return nil unless stat.file?
+
+        body.respond_to?(:size) ? body.size : stat.size
+      elsif body.respond_to?(:size)
+        # StringIO, etc.
+        body.size
       end
+    end
+
+    # A Content-Length given by the caller, used only for a body whose size
+    # can't be known, so it must be a single non-negative integer.
+    def caller_content_length(values)
+      return nil if values.empty?
+
+      # Content-Length = 1*DIGIT (RFC 9110 section 8.6), around optional whitespace
+      lengths = values.map { |value| value.to_s.strip.match?(/\A\d+\z/) ? value.to_s.to_i : nil }
+      if lengths.include?(nil) || lengths.uniq.size > 1
+        raise Excon::Error::InvalidHeaderValue,
+              "Content-Length #{values.map(&:to_s).inspect} is not a single non-negative integer"
+      end
+
+      lengths.first
+    end
+
+    # Write request + headers and at most content_length bytes of body, so a
+    # longer body can't spill into another request. Raise if the body is shorter.
+    def write_sized_body(datum, request, body, content_length)
+      remaining = content_length
+
+      # if request + headers is less than chunk size, fill with body
+      if remaining.positive?
+        chunk = read_body(body, (datum[:chunk_size] - request.length).clamp(1, remaining), content_length)
+      end
+      if chunk
+        remaining -= chunk.bytesize
+        socket(datum).write(request << chunk)
+      else
+        socket(datum).write(request) # write out request + headers
+      end
+
+      while remaining.positive? && (chunk = read_body(body, [datum[:chunk_size], remaining].min, content_length))
+        remaining -= chunk.bytesize
+        socket(datum).write(chunk)
+      end
+
+      if remaining.positive?
+        raise Excon::Error::InvalidBody, "body ended #{remaining} bytes short of Content-Length #{content_length}"
+      end
+    end
+
+    # Read at most length bytes of body. If #read returns more, as one that
+    # ignores its argument would, raise before any of them are written.
+    def read_body(body, length, content_length)
+      chunk = body.read(length)
+      return nil if chunk.nil?
+
+      chunk = binary_encode(chunk)
+      if chunk.bytesize > length
+        raise Excon::Error::InvalidBody,
+              "body#read(#{length}) returned #{chunk.bytesize} bytes, more than Content-Length #{content_length} allows"
+      end
+
+      chunk
     end
 
     def valid_middleware_keys(middlewares)
