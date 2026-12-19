@@ -125,12 +125,18 @@ module Excon
         # eat the proxy's connection response; any 2xx means the tunnel is
         # open (RFC 9110, section 9.3.6)
         response = Excon::Response.parse(self, method: 'CONNECT')
-        unless (200..299).cover?(response[:response][:status])
+        message = if !(200..299).cover?(response[:response][:status])
+                    'proxy connection could not be established'
+                  elsif @read_offset < @read_buffer.bytesize
+                    # a TLS server never speaks first, so bytes buffered past the 2xx
+                    # reply came from the proxy and must not be read as the target's
+                    'proxy sent data after the CONNECT response'
+                  end
+        if message
           # the error keeps the request, which may be logged, so leave out
           # the proxy credentials (which :ssl_proxy_headers may also carry)
           redacted_request = request.gsub(/^(Proxy-Authorization:)[^\r\n]*/i, "\\1 #{Excon::REDACTED}")
-          raise(Excon::Errors::ProxyConnectionError.new('proxy connection could not be established',
-                                                        redacted_request, response))
+          raise(Excon::Errors::ProxyConnectionError.new(message, redacted_request, response))
         end
       end
 

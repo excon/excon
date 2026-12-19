@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- reject an HTTPS proxy tunnel (Excon::Error::ProxyConnectionError) when the proxy sends data after its 2xx reply to CONNECT. With nonblock (the default) those bytes were buffered and returned as the target's TLS-verified response, so a proxy, or anyone on the plaintext path to it, could forge HTTPS responses; on persistent connections later responses were then paired with the wrong requests. Affects 0.94.0 and later
 - with nonblock: false, apply connect_timeout to the TLS handshake again, which could otherwise wait forever on a server that never answers it
 - close the socket when a connection fails to open (a connect timeout, a failed SOCKS5 handshake, a proxy refusing CONNECT, a failed TLS handshake or certificate check), rather than leaving it open until garbage collected
 

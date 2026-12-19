@@ -190,6 +190,18 @@ class ProxyConnectFailureTest < Minitest::Test
     end
   end
 
+  # a TLS server never speaks first, so anything after the 200 came from the
+  # proxy; read as the target's reply, it would forge the HTTPS response
+  def test_proxy_sending_data_after_connect_response_raises_proxy_connection_error
+    forged = "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"
+    proxy = start_fake_proxy(reply: "HTTP/1.1 200 Connection established\r\n\r\n#{forged}")
+
+    error = assert_raises(Excon::Error::ProxyConnectionError) do
+      connection("http://127.0.0.1:#{proxy.port}").request(method: :get, path: '/')
+    end
+    assert_equal('proxy sent data after the CONNECT response', error.message)
+  end
+
   def test_proxy_not_answering_raises_timeout
     proxy = start_fake_proxy(silent: true)
 
