@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- keep Excon::Headers case-insensitive lookups in sync after in-place changes such as clear, delete_if, shift and replace, which previously left removed or replaced values readable
+
 v1.19.0 2026-12-20
 ==================
 

@@ -21,6 +21,10 @@ module Excon
     alias_method :raw_store, :store
     alias_method :raw_values_at, :values_at
 
+    def self.[](*args)
+      new.merge!(Hash[*args])
+    end
+
     def initialize
       super
       @downcased = {}
@@ -87,5 +91,85 @@ module Excon
       @downcased.values_at(*keys.map {|key| key.to_s.downcase})
     end
 
+
+    def clear
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def compact!
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def delete_if(&block)
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def keep_if(&block)
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def reject!(&block)
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def replace(other)
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def select!(&block)
+      result = super
+      rebuild_downcased
+      result
+    end
+    alias_method :filter!, :select!
+
+    def shift
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def transform_keys!(&block)
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def transform_values!(&block)
+      result = super
+      rebuild_downcased
+      result
+    end
+
+    def update(*other_hashes, &block)
+      other_hashes.each do |other_hash|
+        other_hash.each_pair do |key, value|
+          value = block.call(key, self[key], value) if block && key?(key)
+          self[key] = value
+        end
+      end
+      self
+    end
+
+    private
+
+    def rebuild_downcased
+      @downcased = {}
+      each_pair do |key, value|
+        @downcased[key.to_s.downcase] = value
+      end
+    end
   end
 end
