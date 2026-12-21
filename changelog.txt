@@ -1,6 +1,9 @@
 Unreleased
 ==========
 
+v1.20.0 2026-12-21
+==================
+
 - (security) redact Authorization and Proxy-Authorization request headers in any letter case, and Proxy-Authorization in :ssl_proxy_headers, in Connection#inspect, StandardInstrumentor output, and StubNotFound and :debug_request error messages. Before, a header named in lowercase (e.g. authorization) was shown with its credentials
 - add a Basic Authorization header from :user and :password, or from a stub URL's userinfo, only when the caller hasn't set Authorization in any letter case, and set proxy credentials in place of a caller Proxy-Authorization in any letter case. Before, both headers were sent. A stub URL's userinfo also no longer adds Authorization to the caller's :headers hash
 
