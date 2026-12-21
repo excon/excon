@@ -41,6 +41,45 @@ class ConnectionTest < Minitest::Test
     assert_passwords_unchanged connection, 'derppass'
   end
 
+  # header names are case-insensitive, so credentials are redacted in any letter case
+  def test_inspect_redacts_authorization_headers_in_any_letter_case
+    connection = Excon.new('http://foo.com/', headers: { 'authorization' => 'Bearer secret1',
+                                                         'PROXY-AUTHORIZATION' => 'Basic secret2' })
+
+    assert_inspect_conceals connection, 'secret1', 'secret2'
+    assert_equal 'Bearer secret1', connection.data[:headers]['authorization']
+  end
+
+  def test_inspect_redacts_proxy_authorization_in_ssl_proxy_headers
+    connection = Excon.new('https://foo.com/', ssl_proxy_headers: { 'Proxy-Authorization' => 'Basic secret' })
+
+    assert_inspect_conceals connection, 'secret'
+  end
+
+  def test_user_and_password_keep_caller_authorization_in_any_letter_case
+    sent = nil
+    Excon.stub({}) do |params|
+      sent = params[:headers]
+      {}
+    end
+    Excon.new('http://foo.com/', mock: true, user: 'user', password: 'pass')
+         .get(headers: { 'authorization' => 'Bearer token' })
+
+    # only the caller's header is sent, not a Basic one alongside it
+    assert_equal({ 'authorization' => 'Bearer token' }, sent.select { |key, _| key.casecmp?('Authorization') })
+  ensure
+    Excon.stubs.clear
+  end
+
+  def test_proxy_credentials_replace_caller_proxy_authorization_in_any_letter_case
+    connection = Excon.new('http://foo.com/', proxy: 'http://user:pass@proxy.com',
+                                              headers: { 'proxy-authorization' => 'Basic old' })
+
+    # one header, holding the proxy credentials ("user:pass")
+    assert_equal({ 'proxy-authorization' => 'Basic dXNlcjpwYXNz' },
+                 connection.data[:headers].select { |key, _| key.casecmp?('Proxy-Authorization') })
+  end
+
   private
 
   def connection_with_credentials(url)

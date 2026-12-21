@@ -49,6 +49,13 @@ class MockStubTest < Minitest::Test
     end
   end
 
+  def test_request_without_stub_redacts_authorization_in_any_letter_case
+    error = assert_raises(Excon::Errors::StubNotFound) do
+      connection.request(method: :get, headers: { 'authorization' => 'Bearer secret' })
+    end
+    refute_includes error.message, 'secret'
+  end
+
   def test_request_not_matching_stub_raises
     Excon.stub({ method: :post }, { body: 'body' })
 
@@ -206,6 +213,14 @@ class MockStubUrlTest < Minitest::Test
     response = Excon.new('https://user:pass@foo.bar.com:9999/baz?quux=true', mock: true).get(expects: 200)
 
     assert_equal 200, response.status
+  end
+
+  def test_url_userinfo_keeps_caller_authorization_in_any_letter_case
+    stub = Excon.stub({ url: 'http://user:pass@example.com/', headers: { 'authorization' => 'Bearer token' } },
+                      { status: 200 })
+
+    # the stub matches only the caller's header, not a Basic one as well
+    assert_equal({ 'authorization' => 'Bearer token' }, stub.first[:headers])
   end
 end
 

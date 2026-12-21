@@ -289,7 +289,8 @@ module Excon
 
       if datum[:user] || datum[:password]
         user, pass = Utils.unescape_uri(datum[:user].to_s), Utils.unescape_uri(datum[:password].to_s)
-        datum[:headers]['Authorization'] ||= 'Basic ' + ["#{user}:#{pass}"].pack('m').delete(Excon::CR_NL)
+        auth_key = datum[:headers].keys.detect { |k| k.to_s.casecmp?('Authorization') } || 'Authorization'
+        datum[:headers][auth_key] ||= "Basic #{["#{user}:#{pass}"].pack('m').delete(Excon::CR_NL)}"
       end
 
       host_key = datum[:headers].keys.detect {|k| k.casecmp?('Host') } || 'Host'
@@ -775,7 +776,8 @@ module Excon
         if @data[:proxy].has_key?(:user) || @data[:proxy].has_key?(:password)
           user, pass = Utils.unescape_form(@data[:proxy][:user].to_s), Utils.unescape_form(@data[:proxy][:password].to_s)
           auth = ["#{user}:#{pass}"].pack('m').delete(Excon::CR_NL)
-          @data[:headers]['Proxy-Authorization'] = 'Basic ' + auth
+          auth_key = @data[:headers].keys.detect { |k| k.to_s.casecmp?('Proxy-Authorization') } || 'Proxy-Authorization'
+          @data[:headers][auth_key] = "Basic #{auth}"
         end
       end
     end
