@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- (security) read a chunked response body in pieces of at most :chunk_size. Before, excon asked Ruby for a buffer of the chunk size the server declared, before any of the chunk arrived, so a small response declaring a huge chunk raised NoMemoryError, which `rescue => e` doesn't catch and :idempotent doesn't retry (GHSA-jc37-j9pg-736v). A :response_block now receives a chunk larger than :chunk_size in several pieces
+
 v1.20.0 2026-12-21
 ==================
 

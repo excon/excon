@@ -46,13 +46,14 @@ class ChunkedResponseTest < Minitest::Test
     assert_equal 'hello world', get('/chunked/simple').body
   end
 
-  def test_chunked_response_block_gets_each_chunk_as_sent
-    # :chunk_size doesn't apply; chunks are passed on as the server sent them
+  def test_chunked_response_block_gets_chunk_size_pieces
+    # 'hello ' is longer than :chunk_size, so it comes in two pieces
     chunks = capture_response_block('/chunked/simple', chunk_size: 5)
 
-    assert_equal 2, chunks.length
-    assert_equal ['hello ', nil, nil], chunks[0]
-    assert_equal ['world', nil, nil], chunks[1]
+    assert_equal 3, chunks.length
+    assert_equal ['hello', nil, nil], chunks[0]
+    assert_equal [' ', nil, nil], chunks[1]
+    assert_equal ['world', nil, nil], chunks[2]
   end
 
   def test_chunked_response_block_leaves_body_empty
@@ -230,5 +231,41 @@ class ResponseParseHeadersTest < Minitest::Test
     datum = { response: { headers: Excon::Headers.new, cookies: [] } }
     Excon::Response.parse_headers(StringIO.new(data), datum)
     datum[:response][:headers]
+  end
+end
+
+# Excon::Response.parse on a chunked body, read from a StringIO instead of a
+# socket, so a test can declare a chunk size no real server needs to send.
+class ResponseParseChunkedTest < Minitest::Test
+  # A StringIO that records the length asked of each read, and passes on at
+  # most what is left, so a huge length allocates nothing here.
+  class RecordingSocket < StringIO
+    attr_reader :read_lengths
+
+    def initialize(*)
+      super
+      @read_lengths = []
+    end
+
+    def read(length = nil, *)
+      @read_lengths << length
+      super(length && [length, size - pos].min.clamp(1..), *)
+    end
+
+    def remote_ip; end
+    def local_port; end
+    def local_address; end
+  end
+
+  def test_huge_declared_chunk_is_read_in_chunk_size_pieces
+    # declares a chunk of about 4.6 EB, sends 11 bytes of it, then ends
+    socket = RecordingSocket.new(
+      "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3fffffffffffff00\r\nhello world"
+    )
+
+    assert_raises(EOFError) { Excon::Response.parse(socket, method: 'GET', chunk_size: 5) }
+    # 'hello', ' worl', 'd', then EOF; before, the first read asked for the
+    # whole declared size at once
+    assert_equal [5, 5, 5, 5], socket.read_lengths
   end
 end

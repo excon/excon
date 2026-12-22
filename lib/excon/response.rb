@@ -132,7 +132,7 @@ module Excon
         if transfer_encoding_chunked
           while (chunk_size = socket.readline.chomp!.to_i(16)) > 0
             while chunk_size > 0
-              chunk = socket.read(chunk_size) || raise(EOFError)
+              chunk = socket.read([datum[:chunk_size], chunk_size].min) || raise(EOFError)
               chunk_size -= chunk.bytesize
               response_block.call(chunk, nil, nil)
             end
