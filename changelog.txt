@@ -1,6 +1,9 @@
 Unreleased
 ==========
 
+v1.22.0 2026-12-22
+==================
+
 - (security) read response lines in linear rather than quadratic time. Before, each line read scanned everything buffered after it, so 1 MiB of empty lines could hold a client's CPU for about 15 seconds, and short headers or tiny chunks for a few seconds (GHSA-j7fq-72f6-jc5f). Affects 0.94.0 and later
 - (security) check the :timeout deadline on every response line read, also with nonblock: false. Before, it was only checked when excon had to wait for data, so a server sending lines faster than excon parsed them could hold a request past :timeout indefinitely
 
