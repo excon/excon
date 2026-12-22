@@ -1,6 +1,9 @@
 Unreleased
 ==========
 
+- (security) BREAKING: trust only the caller's CAs when :ssl_ca_file, :ssl_ca_path or :ssl_cert_store is set. Before, OpenSSL's default CAs were trusted alongside :ssl_ca_file and :ssl_ca_path, so a server with a certificate for the same host from any of them was accepted (GHSA-vhqf-3253-8977). Affects 0.90.0 and later. To trust the default CAs as well as your own, pass an :ssl_cert_store with both (see HTTPS/SSL Issues in the README)
+- (security) ignore SSL_CERT_FILE and SSL_CERT_DIR when :ssl_ca_file, :ssl_ca_path or :ssl_cert_store is set. Before, their CAs were trusted as well, and were added to the caller's :ssl_cert_store object. Also affects versions before 0.90.0
+
 v1.22.0 2026-12-22
 ==================
 

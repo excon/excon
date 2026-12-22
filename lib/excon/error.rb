@@ -39,6 +39,8 @@ Unable to verify certificate. This may be an issue with the remote host or with 
             `ENV['SSL_CERT_DIR'] = path_to_certs`
             `Excon.defaults[:ssl_ca_file] = path_to_file`
             `ENV['SSL_CERT_FILE'] = path_to_file`
+                (ssl_ca_path and ssl_ca_file replace the default certificates;
+                 to add to them, see HTTPS/SSL Issues in the README)
             `Excon.defaults[:ssl_verify_callback] = callback`
                 (see OpenSSL::SSL::SSLContext#verify_callback)
 or:

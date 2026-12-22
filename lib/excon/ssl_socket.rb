@@ -45,17 +45,20 @@ module Excon
         # turn verification on
         ssl_context.verify_mode = OpenSSL::SSL::VERIFY_PEER
 
-        if (ca_file = @data[:ssl_ca_file] || ENV['SSL_CERT_FILE'])
+        # CA options given by the caller replace the defaults instead of adding to them
+        ca_given = @data[:ssl_ca_file] || @data[:ssl_ca_path] || @data[:ssl_cert_store]
+
+        if (ca_file = @data[:ssl_ca_file] || (ENV['SSL_CERT_FILE'] unless ca_given))
           ssl_context.ca_file = ca_file
         end
-        if (ca_path = @data[:ssl_ca_path] || ENV['SSL_CERT_DIR'])
+        if (ca_path = @data[:ssl_ca_path] || (ENV['SSL_CERT_DIR'] unless ca_given))
           ssl_context.ca_path = ca_path
         end
         if (cert_store = @data[:ssl_cert_store])
           ssl_context.cert_store = cert_store
         end
 
-        if cert_store.nil?
+        unless ca_given
           ssl_context.cert_store = OpenSSL::X509::Store.new
           ssl_context.cert_store.set_default_paths
         end

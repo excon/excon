@@ -551,6 +551,8 @@ If you have the misfortune of running into this problem you have a couple option
 Excon.defaults[:ssl_ca_path] = '/path/to/certs'
 ```
 
+The directory's files must be named by subject hash, as `openssl rehash /path/to/certs` does. For a single file of certificates, use `:ssl_ca_file` instead.
+
 Failing that, you can turn off peer verification (less secure):
 
 ```ruby
@@ -558,6 +560,22 @@ Excon.defaults[:ssl_verify_peer] = false
 ```
 
 Either of these should allow you to work around the socket error and continue with your work.
+
+### Trusting your own CA
+
+`:ssl_ca_file`, `:ssl_ca_path` and `:ssl_cert_store` replace the default certificates, so only the CAs you give are trusted. The `SSL_CERT_FILE` and `SSL_CERT_DIR` environment variables are also ignored when any of these options is set.
+
+To trust your own CA as well as the defaults, pass a certificate store that includes both:
+
+```ruby
+store = OpenSSL::X509::Store.new
+store.set_default_paths # OpenSSL's defaults, or SSL_CERT_FILE and SSL_CERT_DIR if set
+store.add_file('/path/to/private-ca.pem')
+
+connection = Excon.new('https://example.com', ssl_cert_store: store)
+```
+
+If OpenSSL's defaults don't work on your system, also add the certificates bundled with excon: `store.add_file(Excon::DEFAULT_CA_FILE)`.
 
 ## Getting Help
 
