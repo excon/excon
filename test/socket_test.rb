@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'tempfile'
 require_relative 'test_helper'
 
 # Excon::Socket's read buffering, tested against fake backend sockets instead
@@ -70,6 +71,34 @@ module SocketTestHelpers
     def eof!
       @sequence << 'EOF'
       raise EOFError
+    end
+  end
+
+  # A backend that always has more data, so Excon never waits for it. It gives
+  # up after GIVE_UP seconds, so a read that ignores its deadline fails the
+  # test rather than hanging it.
+  class FakeEndlessSocket
+    GIVE_UP = 2
+
+    def initialize(data)
+      @data = data
+      @give_up_at = Process.clock_gettime(Process::CLOCK_MONOTONIC) + GIVE_UP
+    end
+
+    def read_nonblock(_maxlen, buffer)
+      give_up!
+      buffer.replace(@data)
+    end
+
+    def readline
+      give_up!
+      @data.dup
+    end
+
+    private
+
+    def give_up!
+      raise "still reading after #{GIVE_UP}s" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= @give_up_at
     end
   end
 
@@ -206,6 +235,86 @@ class SocketTest < Minitest::Test
     append_buffers.each do |buffer|
       assert_same scratch, buffer
       assert_equal Encoding::BINARY, buffer.encoding
+    end
+  end
+end
+
+# :timeout sets a deadline for the whole request. A server that sends faster
+# than Excon parses never makes it wait, so readline checks the deadline itself.
+class SocketReadlineDeadlineTest < Minitest::Test
+  include SocketTestHelpers
+
+  def test_nonblock_readline_raises_once_the_deadline_passes
+    assert_request_timeout { |socket| loop { socket.readline } }
+  end
+
+  def test_nonblock_readline_raises_during_a_line_that_never_ends
+    assert_request_timeout(data: 'x', &:readline)
+  end
+
+  def test_nonblock_readline_raises_with_the_line_already_buffered
+    socket = endless_socket("one\ntwo\n", nonblock: true, deadline: now + 60)
+    assert_equal "one\n", socket.readline
+
+    socket.data = socket.data.merge(deadline: now - 1)
+    assert_raises(Excon::Error::Timeout) { socket.readline }
+  end
+
+  def test_blocking_readline_raises_once_the_deadline_passes
+    assert_request_timeout(nonblock: false) { |socket| loop { socket.readline } }
+  end
+
+  private
+
+  def assert_request_timeout(data: "\n", nonblock: true)
+    socket = endless_socket(data, nonblock: nonblock, deadline: now + 0.05)
+
+    error = assert_raises(Excon::Error::Timeout) { yield socket }
+    assert_equal 'request timeout reached', error.message
+  end
+
+  def endless_socket(data, nonblock:, deadline:)
+    backend = FakeEndlessSocket.new(data)
+    FakeExconSocket.new(backend, nonblock: nonblock, chunk_size: data.bytesize, read_timeout: 5, deadline: deadline)
+  end
+
+  def now
+    Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  end
+end
+
+# Eight times the lines should take about 8 times the CPU time. When each
+# readline scanned everything buffered after its line, it took about
+# 30 times.
+class SocketReadlineGrowthTest < Minitest::Test
+  include SocketTestHelpers
+
+  LINES = 32 * 1024
+
+  def test_readline_cpu_time_grows_linearly_with_buffered_lines
+    small = cpu_time(LINES)
+    large = cpu_time(LINES * 8)
+
+    assert_operator large / small, :<, 16
+  end
+
+  private
+
+  # The fastest of 3 runs, to leave out garbage collection and other noise.
+  # Reads from a file, as Ruby knows a string built by FakeNonblockSocket is
+  # ASCII, and so skips the scan it does on bytes from a real IO.
+  def cpu_time(lines)
+    Tempfile.create('lines') do |file|
+      file.write("\n" * lines)
+      file.flush
+
+      Array.new(3) do
+        file.rewind
+        socket = FakeExconSocket.new(file, nonblock: true, chunk_size: lines)
+        start = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+        lines.times { socket.readline }
+        Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - start
+      end.min
     end
   end
 end
