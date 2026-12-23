@@ -337,7 +337,9 @@ module Excon
       unless datum[:pipeline]
         datum = response(datum)
 
-        if datum[:persistent]
+        if datum[:unread_body]
+          reset
+        elsif datum[:persistent]
           if (key = datum[:response][:headers].keys.detect {|k| k.casecmp?('Connection') })
             if datum[:response][:headers][key].casecmp?('close')
               reset
@@ -380,13 +382,26 @@ module Excon
       pipeline_params.each {|params| params.merge!(:pipeline => true, :persistent => true) }
       pipeline_params.last[:persistent] = @data[:persistent]
 
-      responses = pipeline_params.map do |params|
+      datums = pipeline_params.map do |params|
         request(params)
-      end.map do |datum|
-        Excon::Response.new(response(datum)[:response])
       end
 
-      if @data[:persistent]
+      unread_body = false
+      responses = datums.each_with_index.map do |datum, index|
+        datum = response(datum)
+        unread_body = datum[:unread_body]
+        if unread_body && index < datums.length - 1
+          raise Excon::Error::Socket.new(
+            "can't read the pipelined responses after the #{datum[:response][:status]} response " \
+            "for path #{datum[:path].inspect}, as it may have a body"
+          )
+        end
+        Excon::Response.new(datum[:response])
+      end
+
+      if unread_body
+        reset
+      elsif @data[:persistent]
         if (key = responses.last[:headers].keys.detect {|k| k.casecmp?('Connection') })
           if responses.last[:headers][key].casecmp?('close')
             reset
@@ -556,6 +571,16 @@ module Excon
         valid_request_keys(middlewares)
       else
         raise ArgumentError.new("Invalid validation type '#{validation}'")
+      end
+
+      # a chunk_size of 0 (or less) makes reads return "" forever instead of
+      # making progress, so reject it before anything is sent
+      if params.key?(:chunk_size)
+        chunk_size = params[:chunk_size]
+        unless chunk_size.is_a?(Integer) && chunk_size.positive?
+          raise Excon::Error::InvalidParameter,
+                "chunk_size must be a positive integer, got #{chunk_size.inspect}"
+        end
       end
 
       if validation == :connection && params[:omit_default_port] != true
