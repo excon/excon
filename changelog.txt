@@ -3,7 +3,7 @@ Unreleased
 
 - raise Excon::Error::InvalidParameter for a :chunk_size that is not a positive integer. Before, chunk_size: 0 made a response read loop forever with nonblock: false, and raise EOFError with nonblock: true
 - return an empty body for a gzip response that decompresses to nothing. Since 1.18.0 it raised Excon::Error::Socket (undefined method 'bytesize' for nil), unless :decompression_limit was nil
-- yield a stubbed or middleware-supplied body to a :response_block in chunks of :chunk_size bytes. Before, a multibyte body was sliced by characters, so chunks were larger than :chunk_size and an empty chunk was yielded last
+- yield a stubbed or middleware-supplied body to a :response_block in chunks of :chunk_size bytes. Before, a multibyte body was sliced by characters, so chunks were larger than :chunk_size and an empty chunk was yielded last. Chunks are now binary (ASCII-8BIT), as they are from a socket, so a test that compares a non-ASCII chunk with a UTF-8 string needs .b on the string or force_encoding on the chunk
 
 v1.24.0 2026-12-23
 ==================
