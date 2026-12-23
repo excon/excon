@@ -7,6 +7,31 @@ class ConnectionTest < Minitest::Test
     refute_nil Excon::Connection.new
   end
 
+  # a chunk_size of 0 makes response reads return "" forever, so it is
+  # rejected up front instead of hanging (or raising EOFError)
+  def test_chunk_size_zero_is_rejected_for_a_connection
+    error = assert_raises(Excon::Error::InvalidParameter) do
+      Excon.new('http://foo.com/', chunk_size: 0)
+    end
+    assert_match 'chunk_size must be a positive integer, got 0', error.message
+  end
+
+  def test_chunk_size_zero_is_rejected_for_a_request
+    error = assert_raises(Excon::Error::InvalidParameter) do
+      Excon.new('http://foo.com/').get(chunk_size: 0)
+    end
+    assert_match 'chunk_size must be a positive integer, got 0', error.message
+  end
+
+  def test_chunk_size_must_be_a_positive_integer
+    [nil, -1, 1.5, '1024'].each do |chunk_size|
+      error = assert_raises(Excon::Error::InvalidParameter) do
+        Excon.new('http://foo.com/', chunk_size: chunk_size)
+      end
+      assert_match "got #{chunk_size.inspect}", error.message
+    end
+  end
+
   # Each URL is used as both the target and the proxy, so its credentials end
   # up in data[:user]/data[:password], data[:proxy] and the Authorization and
   # Proxy-Authorization headers.

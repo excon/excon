@@ -185,6 +185,17 @@ class DecompressStubTest < Minitest::Test
     assert_equal 'body', response.body
   end
 
+  def test_gzipped_empty_body_is_decompressed
+    # a server that compresses every response sends a gzip header and footer
+    # around no data
+    Excon.stub({ method: :get }, { body: Zlib.gzip(''), headers: { 'Content-Encoding' => 'gzip' }, status: 200 })
+
+    response = Excon.new('http://example.com', mock: true).request(method: :get)
+
+    assert_equal '', response.body
+    assert_equal '', response.headers['Content-Encoding']
+  end
+
   def test_gzip_after_an_empty_content_encoding_is_decompressed
     # an empty Content-Encoding header followed by a gzip one, as excon merges them
     headers = { 'Content-Encoding' => ', gzip' }
