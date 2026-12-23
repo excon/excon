@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- yield a stubbed or middleware-supplied body to a :response_block in chunks of :chunk_size bytes. Before, a multibyte body was sliced by characters, so chunks were larger than :chunk_size and an empty chunk was yielded last
+
 v1.23.0 2026-12-22
 ==================
 

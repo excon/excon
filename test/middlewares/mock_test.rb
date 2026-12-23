@@ -117,6 +117,14 @@ class MockStubTest < Minitest::Test
     assert_equal 'x', chunks[1]
   end
 
+  def test_multibyte_body_is_yielded_in_chunks_of_chunk_size_bytes
+    Excon.stub({}, { body: 'ééé' })
+
+    chunks = collect_chunks(chunk_size: 2, method: :get, path: '/')
+
+    assert_equal ['é'.b, 'é'.b, 'é'.b], chunks
+  end
+
   def test_long_body_is_empty_with_response_block
     Excon.stub({}, { body: 'x' * (Excon::DEFAULT_CHUNK_SIZE + 1) })
 
