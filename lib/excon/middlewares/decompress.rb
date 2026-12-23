@@ -57,7 +57,8 @@ module Excon
 
       def gunzip(body, limit)
         reader = Zlib::GzipReader.new(StringIO.new(body))
-        decoded = limit.nil? ? reader.read : reader.read(limit + 1)
+        # #read with a length returns nil, not '', when there is no data
+        decoded = (limit.nil? ? reader.read : reader.read(limit + 1)) || ''.b
         check_limit(decoded.bytesize, limit)
         decoded
       ensure

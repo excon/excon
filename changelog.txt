@@ -2,6 +2,12 @@ Unreleased
 ==========
 
 - raise Excon::Error::InvalidParameter for a :chunk_size that is not a positive integer. Before, chunk_size: 0 made a response read loop forever with nonblock: false, and raise EOFError with nonblock: true
+- return an empty body for a gzip response that decompresses to nothing. Since 1.18.0 it raised Excon::Error::Socket (undefined method 'bytesize' for nil), unless :decompression_limit was nil
+
+v1.24.0 2026-12-23
+
+- (security) close the connection after a 205 response, unless it has Content-Length: 0 and no Transfer-Encoding. Before, excon left the body of a 205 on a persistent connection and read it as the response to the next request, so whoever controlled one path on a server could forge the response for another, and the real response went to the request after it (GHSA-w4mx-fjj6-7mqm). Affects 0.5.7 and later
+- (security) raise Excon::Error::Socket from #requests and #batch_requests when such a 205 comes before other pipelined responses, as they can't be told apart from its body
 
 v1.23.0 2026-12-22
 ==================
