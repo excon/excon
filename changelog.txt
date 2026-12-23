@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- raise Excon::Error::InvalidParameter for a :chunk_size that is not a positive integer. Before, chunk_size: 0 made a response read loop forever with nonblock: false, and raise EOFError with nonblock: true
 - return an empty body for a gzip response that decompresses to nothing. Since 1.18.0 it raised Excon::Error::Socket (undefined method 'bytesize' for nil), unless :decompression_limit was nil
 
 v1.24.0 2026-12-23
