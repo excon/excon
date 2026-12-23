@@ -558,6 +558,16 @@ module Excon
         raise ArgumentError.new("Invalid validation type '#{validation}'")
       end
 
+      # a chunk_size of 0 (or less) makes reads return "" forever instead of
+      # making progress, so reject it before anything is sent
+      if params.key?(:chunk_size)
+        chunk_size = params[:chunk_size]
+        unless chunk_size.is_a?(Integer) && chunk_size.positive?
+          raise Excon::Error::InvalidParameter,
+                "chunk_size must be a positive integer, got #{chunk_size.inspect}"
+        end
+      end
+
       if validation == :connection && params[:omit_default_port] != true
         Excon.display_warning(
           'The `omit_default_port` connection option is deprecated, please use `include_default_port` instead.'

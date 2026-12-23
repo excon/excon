@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- raise Excon::Error::InvalidParameter for a :chunk_size that is not a positive integer. Before, chunk_size: 0 made a response read loop forever with nonblock: false, and raise EOFError with nonblock: true
+
 v1.23.0 2026-12-22
 ==================
 
