@@ -112,6 +112,10 @@ class UtilsTest < Minitest::Test
     assert_equal ['foo/bar;key="A,B,C"'], Excon::Utils.split_header_value('foo/bar;key="A,B,C"')
   end
 
+  def test_split_header_value_skips_empty_elements
+    assert_equal %w[gzip chunked], Excon::Utils.split_header_value(', gzip,, chunked')
+  end
+
   def test_split_header_value_unterminated_quote_does_not_hang
     # previous implementation would hang on this, so test is here to prevent regression
     result = Timeout.timeout(0.1) do

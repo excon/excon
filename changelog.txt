@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- read every element of a comma-separated response header such as Content-Encoding or Transfer-Encoding when it has an empty element, e.g. from a repeated header whose first value is empty. Before, the elements after it were dropped, so a gzip body was not decompressed
+
 v1.23.0 2026-12-22
 ==================
 
