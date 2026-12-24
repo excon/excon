@@ -146,8 +146,8 @@ Compared to web browsers and other http client libraries, e.g. curl, Excon is a 
 # include the port in the Host header for http:80 and https:443 (omitted by default)
 connection = Excon.new('http://geemus.com/', :include_default_port => true)
 
-# accept gzip encoding
-connection = Excon.new('http://geemus.com/', :headers => { "Accept-Encoding" => "gzip" })
+# ask for an uncompressed response (by default excon accepts deflate and gzip, unless there is a :response_block)
+connection = Excon.new('http://geemus.com/', :headers => { "Accept-Encoding" => "identity" })
 
 # change the buffered decompression limit (64 MiB by default; nil disables the limit)
 connection = Excon.new('http://geemus.com/', :decompression_limit => 128 * 1024 * 1024)
@@ -163,14 +163,14 @@ You can modify timeouts and define whether and how many (blocking) retries Excon
 Excon only retries requests marked `:idempotent`. Otherwise `:retry_limit`, `:retry_interval` and `:retry_errors` have no effect, whether they are set on the request, the connection or `Excon.defaults`. A response that can't be decoded, such as a corrupt gzip body or one over `:decompression_limit`, is not retried. A gzip body that ends early is, as the connection may have been dropped.
 
 ```ruby
-# this request can be repeated safely, so retry on errors up to 4 times
+# this request can be repeated safely, so on errors try up to 4 times in total
 connection.request(:idempotent => true)
 
-# this request can be repeated safely, retry up to 6 times
+# this request can be repeated safely, try up to 6 times in total
 connection.request(:idempotent => true, :retry_limit => 6)
 
-# this request can be repeated safely, retry up to 6 times and sleep 5 seconds
-# in between each retry
+# this request can be repeated safely, try up to 6 times in total and sleep
+# 5 seconds before each retry
 connection.request(:idempotent => true, :retry_limit => 6, :retry_interval => 5)
 
 # specify the errors on which to retry (default RequestTimeout, Server, Socket, Timeout, TooManyRequests)
