@@ -106,6 +106,144 @@ class HeaderTest < Minitest::Test
     assert_nil @headers['extra']
     refute @headers.key?('Extra')
   end
+
+  def test_clear_removes_case_insensitive_lookups
+    @headers.clear
+    assert_nil @headers['exact-case']
+    assert_nil @headers['another-fixture']
+    refute @headers.key?('exact-case')
+    assert_empty @headers
+    assert_equal({}, @headers.to_h)
+  end
+
+  def test_delete_if_removes_case_insensitive_lookups
+    @headers.delete_if { |key, _value| key == 'Exact-Case' }
+    assert_nil @headers['exact-case']
+    assert_equal 'another', @headers['another-fixture']
+    refute @headers.key?('exact-case')
+    assert_equal 1, @headers.size
+    assert @headers.key?('another-fixture')
+  end
+
+  def test_keep_if_removes_case_insensitive_lookups
+    @headers.keep_if { |key, _value| key == 'Exact-Case' }
+    assert_equal 'expected', @headers['exact-case']
+    assert_nil @headers['another-fixture']
+    refute @headers.key?('another-fixture')
+    assert_equal 1, @headers.size
+    assert @headers.key?('exact-case')
+  end
+
+  def test_reject_bang_removes_case_insensitive_lookups
+    assert_equal @headers, @headers.reject! { |key, _value| key == 'Exact-Case' }
+    assert_nil @headers.reject! { false }
+    assert_nil @headers['exact-case']
+    assert_equal 'another', @headers['another-fixture']
+    refute @headers.key?('exact-case')
+  end
+
+  def test_select_bang_removes_case_insensitive_lookups
+    assert_equal @headers, @headers.select! { |key, _value| key == 'Exact-Case' }
+    assert_nil @headers.select! { true }
+    assert_equal 'expected', @headers['exact-case']
+    assert_nil @headers['another-fixture']
+    refute @headers.key?('another-fixture')
+  end
+
+  def test_shift_removes_case_insensitive_lookups
+    assert_equal ['Exact-Case', 'expected'], @headers.shift
+    assert_nil @headers['exact-case']
+    assert_equal 'another', @headers['another-fixture']
+    refute @headers.key?('exact-case')
+    assert_equal 1, @headers.size
+  end
+
+  def test_replace_removes_case_insensitive_lookups
+    @headers.replace('New-Header' => 'new')
+    assert_nil @headers['exact-case']
+    assert_equal 'new', @headers['new-header']
+    refute @headers.key?('another-fixture')
+    assert_equal 1, @headers.size
+    assert_equal({ 'New-Header' => 'new' }, @headers.to_h)
+  end
+
+  def test_transform_values_bang_updates_case_insensitive_lookups
+    assert_equal @headers, @headers.transform_values!(&:upcase)
+    assert_equal 'EXPECTED', @headers['exact-case']
+    assert_equal 'ANOTHER', @headers['another-fixture']
+    assert_equal 2, @headers.size
+    assert_equal 'EXPECTED', @headers['EXACT-CASE']
+  end
+
+  def test_transform_keys_bang_updates_case_insensitive_lookups
+    assert_equal @headers, @headers.transform_keys!(&:downcase)
+    assert_equal 'expected', @headers['EXACT-CASE']
+    assert_equal 'another', @headers['ANOTHER-FIXTURE']
+    assert @headers.key?('exact-case')
+    assert_equal 2, @headers.size
+  end
+
+  def test_compact_bang_removes_case_insensitive_lookups
+    @headers['Nil-Header'] = nil
+    assert_equal @headers, @headers.compact!
+    assert_nil @headers['nil-header']
+    refute @headers.key?('nil-header')
+    assert_equal 'expected', @headers['exact-case']
+    assert_equal 2, @headers.size
+  end
+
+  def test_update_adds_case_insensitive_lookups
+    assert_equal @headers, @headers.update('Exact-Case' => 'updated', 'New-Header' => 'new')
+    assert_equal 'updated', @headers['exact-case']
+    assert_equal 'new', @headers['new-header']
+    assert_equal 'another', @headers['another-fixture']
+  end
+
+  def test_bracket_constructor_builds_case_insensitive_lookups
+    headers = Excon::Headers['Exact-Case', 'expected', 'Another-Fixture', 'another']
+    assert_equal 'expected', headers['exact-case']
+    assert_equal 'another', headers['another-fixture']
+    assert headers.key?('exact-case')
+    assert_equal 'expected', Excon::Headers['Exact-Case' => 'expected']['exact-case']
+  end
+
+  def test_transform_keys_bang_accepts_a_hash
+    @headers.transform_keys!({ 'Exact-Case' => 'Renamed' })
+
+    assert_equal 'expected', @headers['renamed']
+    assert_nil @headers['exact-case']
+    assert_equal 'another', @headers['another-fixture']
+  end
+
+  def test_break_from_block_keeps_lookups_in_sync
+    @headers.delete_if do |key, _value|
+      break if key == 'Another-Fixture'
+
+      true
+    end
+
+    assert_equal %w[Another-Fixture], @headers.keys
+    assert_nil @headers['exact-case']
+  end
+
+  def test_raise_from_block_keeps_lookups_in_sync
+    assert_raises(RuntimeError) do
+      @headers.transform_values! { |value| value == 'another' ? raise('stop') : value.upcase }
+    end
+
+    assert_equal 'EXPECTED', @headers.to_h['Exact-Case']
+    assert_equal 'EXPECTED', @headers['exact-case']
+  end
+
+  def test_update_accepts_objects_that_convert_to_hash
+    convertible = Object.new
+    def convertible.to_hash
+      { 'New-Header' => 'new' }
+    end
+    @headers.update(convertible)
+
+    assert_equal 'new', @headers['new-header']
+  end
 end
 
 # response_header.ru answers GET /foo with MixedCase-Header: MixedCase,
