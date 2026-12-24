@@ -158,17 +158,18 @@ module Excon
           scheme: uri.scheme
         }.merge!(request_params)
         if uri.user || uri.password
-          request_params[:headers] ||= {}
           user = Utils.unescape_form(uri.user.to_s)
           pass = Utils.unescape_form(uri.password.to_s)
-          request_params[:headers]['Authorization'] ||= 'Basic ' + ["#{user}:#{pass}"].pack('m').delete(Excon::CR_NL)
+          basic_auth = "Basic #{["#{user}:#{pass}"].pack('m').delete(Excon::CR_NL)}"
         end
       end
-      if request_params.key?(:headers)
+      if request_params.key?(:headers) || basic_auth
         headers = Excon::Headers.new
-        request_params[:headers].each do |key, value|
+        (request_params[:headers] || {}).each do |key, value|
           headers[key] = value
         end
+        # Excon::Headers reads keys in any letter case, so a caller Authorization wins
+        headers['Authorization'] ||= basic_auth if basic_auth
         request_params[:headers] = headers
       end
       request_params[:query] = Utils.query_string(request_params)[1...] if request_params.key?(:query)

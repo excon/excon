@@ -11,6 +11,9 @@ module Excon
     UNESCAPED = /([#{Regexp.escape("#{CONTROL} #{DELIMS}#{UNWISE}#{NONASCII}")}])/.freeze
     ESCAPED   = /%([0-9a-fA-F]{2})/.freeze
 
+    # request headers whose values are credentials
+    REDACTED_HEADERS = %w[Authorization Proxy-Authorization].freeze
+
     def binary_encode(string)
       if FORCE_ENC && string.encoding != Encoding::ASCII_8BIT
         if string.frozen?
@@ -36,12 +39,17 @@ module Excon
     # Redact sensitive info from provided data
     def redact(datum)
       datum = datum.dup
-      if datum.key?(:headers)
-        if datum[:headers].key?('Authorization') || datum[:headers].key?('Proxy-Authorization')
-          datum[:headers] = datum[:headers].dup
+      %i[headers ssl_proxy_headers].each do |headers_key|
+        next unless datum[headers_key]
+
+        # header names are case-insensitive, so match them in any letter case
+        secret_keys = datum[headers_key].keys.select do |key|
+          REDACTED_HEADERS.any? { |name| key.to_s.casecmp?(name) }
         end
-        datum[:headers]['Authorization'] = REDACTED if datum[:headers].key?('Authorization')
-        datum[:headers]['Proxy-Authorization'] = REDACTED if datum[:headers].key?('Proxy-Authorization')
+        next if secret_keys.empty?
+
+        datum[headers_key] = datum[headers_key].dup
+        secret_keys.each { |key| datum[headers_key][key] = REDACTED }
       end
       datum[:password] = REDACTED if datum.key?(:password)
       if datum.key?(:proxy) && datum[:proxy]&.key?(:password)
@@ -97,7 +105,7 @@ module Excon
 
       str = str.dup.strip
       str = binary_encode(str)
-      str.scan(/\G((?:"(?:\\.|[^"])+?"|[^",])+)
+      str.scan(/\G[\s,]*+((?:"(?:\\.|[^"])+?"|[^",])+)
                     (?:,\s*|\Z)/xn).flatten
     end
 

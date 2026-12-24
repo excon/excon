@@ -7,6 +7,31 @@ class ConnectionTest < Minitest::Test
     refute_nil Excon::Connection.new
   end
 
+  # a chunk_size of 0 makes response reads return "" forever, so it is
+  # rejected up front instead of hanging (or raising EOFError)
+  def test_chunk_size_zero_is_rejected_for_a_connection
+    error = assert_raises(Excon::Error::InvalidParameter) do
+      Excon.new('http://foo.com/', chunk_size: 0)
+    end
+    assert_match 'chunk_size must be a positive integer, got 0', error.message
+  end
+
+  def test_chunk_size_zero_is_rejected_for_a_request
+    error = assert_raises(Excon::Error::InvalidParameter) do
+      Excon.new('http://foo.com/').get(chunk_size: 0)
+    end
+    assert_match 'chunk_size must be a positive integer, got 0', error.message
+  end
+
+  def test_chunk_size_must_be_a_positive_integer
+    [nil, -1, 1.5, '1024'].each do |chunk_size|
+      error = assert_raises(Excon::Error::InvalidParameter) do
+        Excon.new('http://foo.com/', chunk_size: chunk_size)
+      end
+      assert_match "got #{chunk_size.inspect}", error.message
+    end
+  end
+
   # Each URL is used as both the target and the proxy, so its credentials end
   # up in data[:user]/data[:password], data[:proxy] and the Authorization and
   # Proxy-Authorization headers.
@@ -39,6 +64,45 @@ class ConnectionTest < Minitest::Test
 
     assert_inspect_conceals connection, 'Basic OmRlcnBwYXNz', 'derppass'
     assert_passwords_unchanged connection, 'derppass'
+  end
+
+  # header names are case-insensitive, so credentials are redacted in any letter case
+  def test_inspect_redacts_authorization_headers_in_any_letter_case
+    connection = Excon.new('http://foo.com/', headers: { 'authorization' => 'Bearer secret1',
+                                                         'PROXY-AUTHORIZATION' => 'Basic secret2' })
+
+    assert_inspect_conceals connection, 'secret1', 'secret2'
+    assert_equal 'Bearer secret1', connection.data[:headers]['authorization']
+  end
+
+  def test_inspect_redacts_proxy_authorization_in_ssl_proxy_headers
+    connection = Excon.new('https://foo.com/', ssl_proxy_headers: { 'Proxy-Authorization' => 'Basic secret' })
+
+    assert_inspect_conceals connection, 'secret'
+  end
+
+  def test_user_and_password_keep_caller_authorization_in_any_letter_case
+    sent = nil
+    Excon.stub({}) do |params|
+      sent = params[:headers]
+      {}
+    end
+    Excon.new('http://foo.com/', mock: true, user: 'user', password: 'pass')
+         .get(headers: { 'authorization' => 'Bearer token' })
+
+    # only the caller's header is sent, not a Basic one alongside it
+    assert_equal({ 'authorization' => 'Bearer token' }, sent.select { |key, _| key.casecmp?('Authorization') })
+  ensure
+    Excon.stubs.clear
+  end
+
+  def test_proxy_credentials_replace_caller_proxy_authorization_in_any_letter_case
+    connection = Excon.new('http://foo.com/', proxy: 'http://user:pass@proxy.com',
+                                              headers: { 'proxy-authorization' => 'Basic old' })
+
+    # one header, holding the proxy credentials ("user:pass")
+    assert_equal({ 'proxy-authorization' => 'Basic dXNlcjpwYXNz' },
+                 connection.data[:headers].select { |key, _| key.casecmp?('Proxy-Authorization') })
   end
 
   private

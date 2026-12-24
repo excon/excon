@@ -32,6 +32,11 @@ module Excon
       :read => :read_timeout,
       :write => :write_timeout
     }.freeze
+    # BINARY, like the read buffer. Given a UTF-8 needle, String#index first
+    # scans the whole buffer to check that the encodings are compatible, which
+    # makes reading many short lines quadratic.
+    NEWLINE = "\n".b.freeze
+    private_constant :NEWLINE
 
     def params
       Excon.display_warning('Excon::Socket#params is deprecated use Excon::Socket#data instead.')
@@ -80,7 +85,10 @@ module Excon
         block = consume_read_buffer
 
         loop do
-          idx = block.index("\n")
+          # Buffered data is read without waiting, so select_with_timeout alone
+          # would let a server that sends fast enough outlast the deadline.
+          check_deadline
+          idx = block.index(NEWLINE)
 
           if idx.nil?
             result << block
@@ -96,12 +104,14 @@ module Excon
         result
       else # nonblock/legacy
         begin
-          Timeout.timeout(@data[:read_timeout]) do
+          line = Timeout.timeout(@data[:read_timeout]) do
             @socket.readline
           end
         rescue Timeout::Error
           raise Excon::Errors::Timeout.new('read timeout reached')
         end
+        check_deadline
+        line
       end
     end
 
@@ -399,6 +409,11 @@ module Excon
       @unpacked_sockaddr ||= ::Socket.unpack_sockaddr_in(@socket.to_io.getsockname)
     rescue ArgumentError => e
       raise unless e.message == 'not an AF_INET/AF_INET6 sockaddr'
+    end
+
+    # Raises an exception if the request has a timeout and its deadline has passed.
+    def check_deadline
+      request_time_remaining if @data.include?(:deadline)
     end
 
     # Returns the remaining time in seconds until we reach the deadline for the request timeout.

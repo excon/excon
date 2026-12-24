@@ -191,6 +191,14 @@ class StandardInstrumentorTest < Minitest::Test
     assert_equal auth_header, connection.data[:headers]['Authorization']
   end
 
+  def test_redacts_authorization_header_in_any_letter_case
+    _, stderr = request_with_standard_instrumentor(
+      'http://127.0.0.1:9292',
+      headers: { 'authorization' => 'Bearer secret' }
+    )
+    refute_includes stderr, 'secret'
+  end
+
   def test_redacts_password
     connection, stderr = request_with_standard_instrumentor('http://user:pass@127.0.0.1:9292')
     refute_includes stderr, '"pass"'

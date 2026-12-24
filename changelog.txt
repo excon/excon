@@ -1,7 +1,40 @@
 Unreleased
 ==========
 
+- read every element of a comma-separated response header such as Content-Encoding or Transfer-Encoding when it has an empty element, e.g. from a repeated header whose first value is empty. Before, the elements after it were dropped, so a gzip body was not decompressed
+- raise Excon::Error::InvalidParameter for a :chunk_size that is not a positive integer. Before, chunk_size: 0 made a response read loop forever with nonblock: false, and raise EOFError with nonblock: true
+- return an empty body for a gzip response that decompresses to nothing. Since 1.18.0 it raised Excon::Error::Socket (undefined method 'bytesize' for nil), unless :decompression_limit was nil
+- yield a stubbed or middleware-supplied body to a :response_block in chunks of :chunk_size bytes. Before, a multibyte body was sliced by characters, so chunks were larger than :chunk_size and an empty chunk was yielded last. Chunks are now binary (ASCII-8BIT), as they are from a socket, so a test that compares a non-ASCII chunk with a UTF-8 string needs .b on the string or force_encoding on the chunk
 - keep Excon::Headers case-insensitive lookups in sync after in-place changes such as clear, delete_if, shift and replace, which previously left removed or replaced values readable
+
+v1.24.0 2026-12-23
+==================
+
+- (security) close the connection after a 205 response, unless it has Content-Length: 0 and no Transfer-Encoding. Before, excon left the body of a 205 on a persistent connection and read it as the response to the next request, so whoever controlled one path on a server could forge the response for another, and the real response went to the request after it (GHSA-w4mx-fjj6-7mqm). Affects 0.5.7 and later
+- (security) raise Excon::Error::Socket from #requests and #batch_requests when such a 205 comes before other pipelined responses, as they can't be told apart from its body
+
+v1.23.0 2026-12-22
+==================
+
+- (security) BREAKING: trust only the caller's CAs when :ssl_ca_file, :ssl_ca_path or :ssl_cert_store is set. Before, OpenSSL's default CAs were trusted alongside :ssl_ca_file and :ssl_ca_path, so a server with a certificate for the same host from any of them was accepted (GHSA-vhqf-3253-8977). Affects 0.90.0 and later. To trust the default CAs as well as your own, pass an :ssl_cert_store with both (see HTTPS/SSL Issues in the README)
+- (security) ignore SSL_CERT_FILE and SSL_CERT_DIR when :ssl_ca_file, :ssl_ca_path or :ssl_cert_store is set. Before, their CAs were trusted as well, and were added to the caller's :ssl_cert_store object. Also affects versions before 0.90.0
+
+v1.22.0 2026-12-22
+==================
+
+- (security) read response lines in linear rather than quadratic time. Before, each line read scanned everything buffered after it, so 1 MiB of empty lines could hold a client's CPU for about 15 seconds, and short headers or tiny chunks for a few seconds (GHSA-j7fq-72f6-jc5f). Affects 0.94.0 and later
+- (security) check the :timeout deadline on every response line read, also with nonblock: false. Before, it was only checked when excon had to wait for data, so a server sending lines faster than excon parsed them could hold a request past :timeout indefinitely
+
+v1.21.0 2026-12-22
+==================
+
+- (security) read a chunked response body in pieces of at most :chunk_size. Before, excon asked Ruby for a buffer of the chunk size the server declared, before any of the chunk arrived, so a small response declaring a huge chunk raised NoMemoryError, which `rescue => e` doesn't catch and :idempotent doesn't retry (GHSA-jc37-j9pg-736v). A :response_block now receives a chunk larger than :chunk_size in several pieces
+
+v1.20.0 2026-12-21
+==================
+
+- (security) redact Authorization and Proxy-Authorization request headers in any letter case, and Proxy-Authorization in :ssl_proxy_headers, in Connection#inspect, StandardInstrumentor output, and StubNotFound and :debug_request error messages. Before, a header named in lowercase (e.g. authorization) was shown with its credentials
+- add a Basic Authorization header from :user and :password, or from a stub URL's userinfo, only when the caller hasn't set Authorization in any letter case, and set proxy credentials in place of a caller Proxy-Authorization in any letter case. Before, both headers were sent. A stub URL's userinfo also no longer adds Authorization to the caller's :headers hash
 
 v1.19.0 2026-12-20
 ==================

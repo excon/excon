@@ -132,7 +132,7 @@ module Excon
         if transfer_encoding_chunked
           while (chunk_size = socket.readline.chomp!.to_i(16)) > 0
             while chunk_size > 0
-              chunk = socket.read(chunk_size) || raise(EOFError)
+              chunk = socket.read([datum[:chunk_size], chunk_size].min) || raise(EOFError)
               chunk_size -= chunk.bytesize
               response_block.call(chunk, nil, nil)
             end
@@ -161,8 +161,25 @@ module Excon
           end
         end
       end
+
+      # set only when true, as middlewares may pass datum on to a new connection
+      datum[:unread_body] = true if unread_body?(datum)
       datum
     end
+
+    # Whether body bytes may be left on the socket, so that it can't be used
+    # for another response. excon doesn't read the body of a 205, as servers
+    # shouldn't send one, and some declare a length but send nothing. Unlike a
+    # 204 or 304, though, a 205 is framed like any other response (RFC 9112
+    # section 6.3), so only Content-Length: 0 says there is nothing to read.
+    def self.unread_body?(datum)
+      return false unless datum[:response][:status] == 205
+      return false if ['HEAD', 'CONNECT'].include?(datum[:method].to_s.upcase)
+
+      headers = datum[:response][:headers]
+      headers.key?('Transfer-Encoding') || !/\A0+\z/.match?(headers['Content-Length'].to_s)
+    end
+    private_class_method :unread_body?
 
     def self.parse_headers(socket, datum)
       last_key = nil
