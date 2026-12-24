@@ -679,7 +679,7 @@ module Excon
                      elsif host == '*'
                        true
                      else
-                       /(^|\.)#{Regexp.escape(host)}$/.match(@data[:host])
+                       /(^|\.)#{Regexp.escape(host)}$/i.match(@data[:host])
                      end
         host_match && (port.nil? || port.to_i == @data[:port])
     end
