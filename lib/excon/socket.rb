@@ -111,6 +111,9 @@ module Excon
           raise Excon::Errors::Timeout.new('read timeout reached')
         end
         check_deadline
+        # IO#readline returns a partial line if the connection closes partway
+        raise EOFError unless line.end_with?(NEWLINE)
+
         line
       end
     end

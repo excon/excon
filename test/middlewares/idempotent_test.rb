@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../test_helper'
+require 'socket'
 require 'zlib'
 
 # The Idempotent middleware retries a request marked :idempotent when it
@@ -241,6 +242,71 @@ class IdempotentUndecodableResponseTest < Minitest::Test
 
     assert_equal 'hello world', response.body
     assert_equal 4, @attempts
+  end
+end
+
+# A malformed header is not retried, but a header cut off by a dropped
+# connection is, whether or not the socket is :nonblock.
+class IdempotentHeaderErrorTest < Minitest::Test
+  include WithoutProxyEnv
+
+  COMPLETE = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+  MALFORMED = "HTTP/1.1 200 OK\r\nBad-Header\r\n\r\n" # no ':'
+  CUT_OFF_HEADER = "HTTP/1.1 200 OK\r\nContent-Le"
+  CUT_OFF_TRAILER = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\nTrai"
+
+  def test_malformed_header_is_not_retried
+    [true, false].each do |nonblock|
+      error = nil
+      requests = serve(MALFORMED, COMPLETE) do |url|
+        error = assert_raises(Excon::Error::Socket) { Excon.get(url, idempotent: true, nonblock: nonblock) }
+      end
+
+      assert_instance_of Excon::Error::ResponseParse, error.socket_error
+      assert_equal 1, requests, "nonblock: #{nonblock}"
+    end
+  end
+
+  def test_header_cut_off_by_a_dropped_connection_is_retried
+    assert_retried(CUT_OFF_HEADER)
+  end
+
+  def test_trailer_cut_off_by_a_dropped_connection_is_retried
+    assert_retried(CUT_OFF_TRAILER)
+  end
+
+  private
+
+  def assert_retried(cut_off)
+    [true, false].each do |nonblock|
+      requests = serve(cut_off, COMPLETE) do |url|
+        assert_equal 'ok', Excon.get(url, idempotent: true, nonblock: nonblock).body
+      end
+
+      assert_equal 2, requests, "nonblock: #{nonblock}"
+    end
+  end
+
+  # Runs a server that answers each connection with the next of the responses
+  # and closes it. Yields its URL and returns how many requests it received.
+  def serve(*responses)
+    requests = 0
+    server = TCPServer.new('127.0.0.1', 0)
+    thread = Thread.new do
+      responses.each do |response|
+        client = server.accept
+        nil until client.gets == "\r\n" # read the whole request
+        requests += 1
+        client.write(response)
+        client.close
+      end
+    end
+    yield "http://127.0.0.1:#{server.addr[1]}/"
+    requests
+  ensure
+    thread&.kill
+    thread&.join
+    server&.close
   end
 end
 
