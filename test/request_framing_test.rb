@@ -183,6 +183,15 @@ class RequestFramingTest < Minitest::Test
     assert_empty requests.first.framing
   end
 
+  def test_head_with_body_sends_content_length
+    Excon.head(@url, path: '/hook', body: BODY)
+
+    requests = parsed
+    assert_equal ['HEAD /hook HTTP/1.1'], requests.map(&:line)
+    assert_equal ["Content-Length: #{BODY.bytesize}"], requests.first.framing
+    assert_equal BODY, requests.first.body
+  end
+
   def test_options_with_body_sends_content_length
     Excon.options(@url, path: '/hook', body: BODY)
 
