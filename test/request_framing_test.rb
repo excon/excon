@@ -159,6 +159,56 @@ class RequestFramingTest < Minitest::Test
     assert_empty requests.first.framing
   end
 
+  def test_head_without_body_sends_no_content_length
+    Excon.head(@url, path: '/none')
+
+    requests = parsed
+    assert_equal ['HEAD /none HTTP/1.1'], requests.map(&:line)
+    assert_empty requests.first.framing
+  end
+
+  def test_options_without_body_sends_no_content_length
+    Excon.options(@url, path: '/none')
+
+    requests = parsed
+    assert_equal ['OPTIONS /none HTTP/1.1'], requests.map(&:line)
+    assert_empty requests.first.framing
+  end
+
+  def test_options_without_body_drops_caller_content_length
+    Excon.options(@url, path: '/none', headers: { 'Content-Length' => '5' })
+
+    requests = parsed
+    assert_equal ['OPTIONS /none HTTP/1.1'], requests.map(&:line)
+    assert_empty requests.first.framing
+  end
+
+  def test_head_with_body_sends_content_length
+    Excon.head(@url, path: '/hook', body: BODY)
+
+    requests = parsed
+    assert_equal ['HEAD /hook HTTP/1.1'], requests.map(&:line)
+    assert_equal ["Content-Length: #{BODY.bytesize}"], requests.first.framing
+    assert_equal BODY, requests.first.body
+  end
+
+  def test_options_with_body_sends_content_length
+    Excon.options(@url, path: '/hook', body: BODY)
+
+    requests = parsed
+    assert_equal ['OPTIONS /hook HTTP/1.1'], requests.map(&:line)
+    assert_equal ["Content-Length: #{BODY.bytesize}"], requests.first.framing
+    assert_equal BODY, requests.first.body
+  end
+
+  def test_delete_without_body_sends_content_length_zero
+    Excon.delete(@url, path: '/none')
+
+    requests = parsed
+    assert_equal ['DELETE /none HTTP/1.1'], requests.map(&:line)
+    assert_equal ['Content-Length: 0'], requests.first.framing
+  end
+
   def test_multibyte_string_body_uses_byte_length
     body = 'ünïcödé'
     Excon.post(@url, path: '/hook', headers: { 'Content-Length' => '1' }, body: body)
