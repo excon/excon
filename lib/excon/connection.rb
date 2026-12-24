@@ -181,9 +181,9 @@ module Excon
           else
             body = datum[:body].is_a?(String) ? StringIO.new(datum[:body]) : datum[:body]
 
-            # The HTTP spec isn't clear on it, but specifically, GET requests don't usually send bodies;
-            # if they don't, sending Content-Length:0 can cause issues.
-            unless datum[:method].to_s.casecmp?('GET') && body.nil?
+            # GET, HEAD and OPTIONS requests don't usually send bodies; if they don't, sending
+            # Content-Length: 0 can cause issues (see RFC 9110 section 8.6).
+            unless body.nil? && %w[GET HEAD OPTIONS].any? { |method| datum[:method].to_s.casecmp?(method) }
               content_length = body_size(body) || caller_content_length(caller_lengths) || 0
               headers['Content-Length'] = content_length
             end
