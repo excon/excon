@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../test_helper'
+require 'zlib'
 
 # The Idempotent middleware retries a request marked :idempotent when it
 # fails with one of :retry_errors (by default, socket errors among others).
@@ -172,6 +173,74 @@ class IdempotentRetryErrorsTest < Minitest::Test
       @connection.request(method: :get, idempotent: true, retry_errors: [RuntimeError], path: '/some-path')
     end
     assert_equal 1, @attempts
+  end
+end
+
+# A response that can't be decoded raises a socket error like any other, but
+# is only retried when a dropped connection could be the cause.
+class IdempotentUndecodableResponseTest < Minitest::Test
+  include IdempotentTestHelpers
+
+  GZIPPED = Zlib.gzip('hello world')
+
+  # Stubs GET to answer with each of the bodies in turn, labelled as encoded.
+  def stub_bodies(*bodies, encoding: 'gzip')
+    Excon.stub({ method: :get }) do
+      @attempts += 1
+      { body: bodies.fetch(@attempts - 1).dup, headers: { 'Content-Encoding' => encoding }, status: 200 }
+    end
+  end
+
+  def assert_not_retried(socket_error, **params)
+    error = assert_raises(Excon::Error::Socket) do
+      @connection.request(method: :get, idempotent: true, path: '/some-path', **params)
+    end
+    assert_instance_of socket_error, error.socket_error
+    assert_equal 1, @attempts
+  end
+
+  def test_corrupt_gzip_data_is_not_retried
+    stub_bodies("\x1f\x8b\x08\x00not really gzip".b, GZIPPED)
+
+    assert_not_retried(Zlib::DataError)
+  end
+
+  def test_gzip_checksum_mismatch_is_not_retried
+    corrupt = GZIPPED.dup
+    corrupt.setbyte(-8, corrupt.getbyte(-8) ^ 1) # the CRC32 starts 8 bytes from the end
+    stub_bodies(corrupt, GZIPPED)
+
+    assert_not_retried(Zlib::GzipFile::CRCError)
+  end
+
+  def test_gzip_length_mismatch_is_not_retried
+    corrupt = GZIPPED.dup
+    corrupt.setbyte(-4, corrupt.getbyte(-4) ^ 1) # the length is the last 4 bytes
+    stub_bodies(corrupt, GZIPPED)
+
+    assert_not_retried(Zlib::GzipFile::LengthError)
+  end
+
+  def test_corrupt_deflate_data_is_not_retried
+    stub_bodies('not really deflate', Zlib.deflate('hello world'), encoding: 'deflate')
+
+    assert_not_retried(Zlib::DataError)
+  end
+
+  def test_body_over_decompression_limit_is_not_retried
+    stub_bodies(GZIPPED, GZIPPED)
+
+    assert_not_retried(Excon::Error::ResponseParse, decompression_limit: 4)
+  end
+
+  def test_gzip_body_that_ends_early_is_retried
+    # cut off in the header, the data and the checksum
+    stub_bodies(GZIPPED[0, 5], GZIPPED[0, 15], GZIPPED[0...-3], GZIPPED)
+
+    response = @connection.request(method: :get, idempotent: true, path: '/some-path')
+
+    assert_equal 'hello world', response.body
+    assert_equal 4, @attempts
   end
 end
 

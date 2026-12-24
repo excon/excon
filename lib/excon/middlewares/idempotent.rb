@@ -38,7 +38,8 @@ module Excon
           end
         end
 
-        if datum[:idempotent] && datum[:retry_errors].any? {|ex| datum[:error].kind_of?(ex) } && datum[:retries_remaining] > 1
+        if datum[:idempotent] && datum[:retry_errors].any? { |ex| datum[:error].is_a?(ex) } &&
+           datum[:retries_remaining] > 1 && !undecodable_response?(datum[:error])
 
           sleep(datum[:retry_interval]) if datum[:retry_interval]
 
@@ -50,6 +51,23 @@ module Excon
           connection.request(datum)
         else
           @stack.error_call(datum)
+        end
+      end
+
+      private
+
+      # True for a response that arrived but can't be decoded: the same request
+      # would most likely get the same response. A gzip body that ends early
+      # (Zlib::GzipFile::NoFooter, or a plain Zlib::GzipFile::Error) is not
+      # included, as that is also what a dropped connection looks like.
+      def undecodable_response?(error)
+        return false unless error.is_a?(Excon::Error::Socket)
+
+        case error.socket_error
+        when Excon::Error::ResponseParse, Zlib::DataError, Zlib::GzipFile::CRCError, Zlib::GzipFile::LengthError
+          true
+        else
+          false
         end
       end
     end
