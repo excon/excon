@@ -15,11 +15,13 @@ excon is a pure-Ruby HTTP(S) client library.
 ## Layout
 
 - `lib/excon.rb`, `lib/excon/` — the library (`connection.rb`, socket classes,
-  `middlewares/`, `instrumentors/`). Only `lib/`, `data/` and top-level docs
-  ship in the gem.
+  `middlewares/`, `instrumentors/`). Only `lib/`, `data/`, `skills/` and
+  top-level docs ship in the gem.
 - `data/cacert.pem` — bundled CA certs. Don't edit by hand; use
   `rake update_certs` (which also regenerates the test certs in
   `test/fixtures/data/`).
+- `skills/excon/SKILL.md` — guidance for agents that use excon in other
+  projects. Update it when you change behavior it describes.
 - `test/` — minitest tests (see below).
   `test/support/test_server.rb` runs a test server around a test class,
   using `test/support/in_process_server.rb`, which runs the fixture servers

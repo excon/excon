@@ -19,6 +19,7 @@ Excon was designed to be simple, fast and performant. It works great as a genera
 - [Instrumentation](#instrumentation)
 - [HTTPS client certificate](#https-client-certificate)
 - [HTTPS/SSL Issues](#httpsssl-issues)
+- [AI Coding Agents](#ai-coding-agents)
 - [Getting Help](#getting-help)
 - [Contributing](#contributing)
 - [Plugins and Middlewares](#plugins-and-middlewares)
@@ -576,6 +577,17 @@ connection = Excon.new('https://example.com', ssl_cert_store: store)
 ```
 
 If OpenSSL's defaults don't work on your system, also add the certificates bundled with excon: `store.add_file(Excon::DEFAULT_CA_FILE)`.
+
+## AI Coding Agents
+
+The gem includes a [skill](https://github.com/excon/excon/blob/master/skills/excon/SKILL.md) that tells coding agents how to use excon, including where it differs from other HTTP clients. To add it to your project, copy it to the directory your agent reads skills from, such as `.agents/skills` or `.claude/skills`:
+
+```sh
+mkdir -p .agents/skills
+cp -R "$(bundle show excon)/skills/excon" .agents/skills/
+```
+
+Copy it again when you update excon, so that it matches your version.
 
 ## Getting Help
 
