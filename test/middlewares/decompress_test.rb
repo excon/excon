@@ -196,6 +196,24 @@ class DecompressStubTest < Minitest::Test
     assert_equal '', response.headers['Content-Encoding']
   end
 
+  def test_deflate_body_that_ends_early_is_rejected
+    assert_ends_early(Zlib.deflate('hello world')[0, 8])
+  end
+
+  def test_raw_deflate_body_that_ends_early_is_rejected
+    assert_ends_early(Zlib::Deflate.new(nil, -Zlib::MAX_WBITS).deflate('hello world', Zlib::FINISH)[0, 8])
+  end
+
+  def assert_ends_early(body)
+    Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'deflate' }, status: 200 })
+
+    error = assert_raises(Excon::Error::Socket) do
+      Excon.new('http://example.com', mock: true).request(method: :get)
+    end
+
+    assert_instance_of Zlib::BufError, error.socket_error
+  end
+
   def test_gzip_after_an_empty_content_encoding_is_decompressed
     # an empty Content-Encoding header followed by a gzip one, as excon merges them
     headers = { 'Content-Encoding' => ', gzip' }

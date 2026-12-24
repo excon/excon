@@ -58,8 +58,9 @@ module Excon
 
       # True for a response that arrived but can't be decoded: the same request
       # would most likely get the same response. A gzip body that ends early
-      # (Zlib::GzipFile::NoFooter, or a plain Zlib::GzipFile::Error) is not
-      # included, as that is also what a dropped connection looks like.
+      # (Zlib::GzipFile::NoFooter, or a plain Zlib::GzipFile::Error) or a
+      # deflate body that does (Zlib::BufError) is not included, as that is
+      # also what a dropped connection looks like.
       def undecodable_response?(error)
         return false unless error.is_a?(Excon::Error::Socket)
 

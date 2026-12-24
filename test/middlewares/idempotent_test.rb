@@ -243,6 +243,17 @@ class IdempotentUndecodableResponseTest < Minitest::Test
     assert_equal 'hello world', response.body
     assert_equal 4, @attempts
   end
+
+  def test_deflate_body_that_ends_early_is_retried
+    deflated = Zlib.deflate('hello world')
+    # cut off in the header, the data and the checksum
+    stub_bodies(deflated[0, 1], deflated[0, 8], deflated[0...-3], deflated, encoding: 'deflate')
+
+    response = @connection.request(method: :get, idempotent: true, path: '/some-path')
+
+    assert_equal 'hello world', response.body
+    assert_equal 4, @attempts
+  end
 end
 
 # A malformed header is not retried, but a header cut off by a dropped
