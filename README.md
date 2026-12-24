@@ -39,7 +39,7 @@ require 'rubygems'
 require 'excon'
 ```
 
-The easiest way to get started is by using one-off requests. Supported one-off request methods are `connect`, `delete`, `get`, `head`, `options`, `post`, `put`, and `trace`. Requests return a response object which has `body`, `headers`, `remote_ip` and `status` attributes.
+The easiest way to get started is by using one-off requests. Supported one-off request methods are `connect`, `delete`, `get`, `head`, `options`, `patch`, `post`, `put`, and `trace`. Requests return a response object which has `body`, `headers`, `remote_ip` and `status` attributes.
 
 ```ruby
 response = Excon.get('http://geemus.com')
@@ -143,18 +143,17 @@ connection = Excon.new('http://geemus.com/', uri_parser: Addressable::URI)
 Compared to web browsers and other http client libraries, e.g. curl, Excon is a bit more low-level and doesn't assume much by default. If you are seeing different results compared to other clients, the following options might help:
 
 ```ruby
-# opt-in to omitting port from http:80 and https:443
-connection = Excon.new('http://geemus.com/', :omit_default_port => true)
+# include the port in the Host header for http:80 and https:443 (omitted by default)
+connection = Excon.new('http://geemus.com/', :include_default_port => true)
 
-# accept gzip encoding
-connection = Excon.new('http://geemus.com/', :headers => { "Accept-Encoding" => "gzip" })
+# ask for an uncompressed response (by default excon accepts deflate and gzip, unless there is a :response_block)
+connection = Excon.new('http://geemus.com/', :headers => { "Accept-Encoding" => "identity" })
 
 # change the buffered decompression limit (64 MiB by default; nil disables the limit)
 connection = Excon.new('http://geemus.com/', :decompression_limit => 128 * 1024 * 1024)
 
-# turn off peer verification (less secure)
-Excon.defaults[:ssl_verify_peer] = false
-connection = Excon.new('https://...')
+# trust your own CA certificates instead of the defaults (see HTTPS/SSL Issues)
+connection = Excon.new('https://...', :ssl_ca_file => '/path/to/ca.pem')
 ```
 
 ## Timeouts and Retries
@@ -164,17 +163,17 @@ You can modify timeouts and define whether and how many (blocking) retries Excon
 Excon only retries requests marked `:idempotent`. Otherwise `:retry_limit`, `:retry_interval` and `:retry_errors` have no effect, whether they are set on the request, the connection or `Excon.defaults`. A response that can't be decoded, such as a corrupt gzip body or one over `:decompression_limit`, is not retried. A gzip body that ends early is, as the connection may have been dropped.
 
 ```ruby
-# this request can be repeated safely, so retry on errors up to 4 times
+# this request can be repeated safely, so on errors try up to 4 times in total
 connection.request(:idempotent => true)
 
-# this request can be repeated safely, retry up to 6 times
+# this request can be repeated safely, try up to 6 times in total
 connection.request(:idempotent => true, :retry_limit => 6)
 
-# this request can be repeated safely, retry up to 6 times and sleep 5 seconds
-# in between each retry
+# this request can be repeated safely, try up to 6 times in total and sleep
+# 5 seconds before each retry
 connection.request(:idempotent => true, :retry_limit => 6, :retry_interval => 5)
 
-# specify the errors on which to retry (default Timeout, Socket, HTTPStatus)
+# specify the errors on which to retry (default RequestTimeout, Server, Socket, Timeout, TooManyRequests)
 # only retry on timeouts
 connection.request(:idempotent => true, :retry_limit => 6, :retry_interval => 5, :retry_errors => [Excon::Error::Timeout] )
 
@@ -194,9 +193,6 @@ connection.request(:timeout => 0.1) # timeout if the entire request takes longer
 # requests in time-sensitive scenarios.
 #
 connection = Excon.new('http://geemus.com/', :tcp_nodelay => true)
-
-# opt-in to having Excon add a default port (http:80 and https:443)
-connection = Excon.new('http://geemus.com/', :include_default_port => true)
 
 # set longer connect_timeout (default is 60 seconds)
 connection = Excon.new('http://geemus.com/', :connect_timeout => 360)
@@ -302,7 +298,7 @@ The proxy URL must be fully specified, including scheme (e.g. "http://") and por
 
 Proxy support must be set when establishing a connection object and cannot be overridden in individual requests.
 
-NOTE: Excon will use `HTTP_PROXY` and `HTTPS_PROXY` environment variables. If set they will take precedence over any :proxy option specified in code. If "HTTPS_PROXY" is not set, "HTTP_PROXY" will be used for both HTTP and HTTPS connections. To disable this behavior, set the `NO_PROXY` environment variable and other environment variable proxy settings will be disregarded.
+NOTE: Excon will use `HTTP_PROXY` and `HTTPS_PROXY` environment variables. If set they will take precedence over any :proxy option specified in code. If "HTTPS_PROXY" is not set, "HTTP_PROXY" will be used for both HTTP and HTTPS connections. To exempt hosts from the environment variable proxies, list them in the `NO_PROXY` environment variable, separated by commas (`*` exempts every host). To use no proxy at all for a connection, whatever the environment says, pass `:disable_proxy => true`.
 
 ## Reusable ports
 
@@ -370,7 +366,7 @@ The above code will stub this:
 Excon.get('https://example.com/examples/123', mock: true)
 ```
 
-You can add whatever stubs you might like this way and they will be checked against in the order they were added, if none of them match then excon will raise an `Excon::Errors::StubNotFound` error to let you know.
+You can add whatever stubs you might like this way and they will be checked against starting with the most recently added, so add general stubs before specific ones. If none of them match then excon will raise an `Excon::Errors::StubNotFound` error to let you know.
 
 If you want to allow unstubbed requests without raising `StubNotFound`, set the `allow_unstubbed_requests` option either globally or per request.
 
@@ -381,7 +377,7 @@ connection = Excon.new('http://example.com', :mock => true, :allow_unstubbed_req
 To remove a previously defined stub, or all stubs:
 
 ```ruby
-Excon.unstub({})  # remove first/oldest stub matching {}
+Excon.unstub({})  # remove most recently added stub matching {}
 Excon.stubs.clear # remove all stubs
 ```
 
@@ -529,8 +525,9 @@ connection = Excon.new('https://example.com',
 If you already have loaded the certificate, key and chain into memory, then pass it through like:
 
 ```ruby
-client_cert_data = File.load 'mycert.pem'
-client_key_data = File.load 'mycert.key'
+client_cert_data = File.read 'mycert.pem'
+client_chain_data = File.read 'mychain.pem'
+client_key_data = File.read 'mycert.key'
 
 connection = Excon.new('https://example.com',
                        client_cert_data: client_cert_data,
@@ -553,13 +550,13 @@ Excon.defaults[:ssl_ca_path] = '/path/to/certs'
 
 The directory's files must be named by subject hash, as `openssl rehash /path/to/certs` does. For a single file of certificates, use `:ssl_ca_file` instead.
 
-Failing that, you can turn off peer verification (less secure):
+If the server uses a private CA, see [Trusting your own CA](#trusting-your-own-ca).
+
+As a last resort, for instance against a local development server, you can turn off peer verification. The connection is then open to interception, so do this only for the connection that needs it rather than in `Excon.defaults`:
 
 ```ruby
-Excon.defaults[:ssl_verify_peer] = false
+connection = Excon.new('https://localhost:9443', ssl_verify_peer: false)
 ```
-
-Either of these should allow you to work around the socket error and continue with your work.
 
 ### Trusting your own CA
 

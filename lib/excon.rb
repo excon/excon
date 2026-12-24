@@ -248,7 +248,7 @@ module Excon
       end
     end
 
-    # remove first/oldest stub matching request_params or nil if none match
+    # remove most recently added stub matching request_params or nil if none match
     # @param request_params [Hash<Symbol, >] request params to match against, omitted params match all
     # @return [Hash<Symbol, >] response params from deleted stub
     def unstub(request_params = {})
