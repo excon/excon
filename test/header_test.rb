@@ -106,7 +106,6 @@ class HeaderTest < Minitest::Test
     assert_nil @headers['extra']
     refute @headers.key?('Extra')
   end
-end
 
   def test_clear_removes_case_insensitive_lookups
     @headers.clear
@@ -207,6 +206,45 @@ end
     assert headers.key?('exact-case')
     assert_equal 'expected', Excon::Headers['Exact-Case' => 'expected']['exact-case']
   end
+
+  def test_transform_keys_bang_accepts_a_hash
+    @headers.transform_keys!({ 'Exact-Case' => 'Renamed' })
+
+    assert_equal 'expected', @headers['renamed']
+    assert_nil @headers['exact-case']
+    assert_equal 'another', @headers['another-fixture']
+  end
+
+  def test_break_from_block_keeps_lookups_in_sync
+    @headers.delete_if do |key, _value|
+      break if key == 'Another-Fixture'
+
+      true
+    end
+
+    assert_equal %w[Another-Fixture], @headers.keys
+    assert_nil @headers['exact-case']
+  end
+
+  def test_raise_from_block_keeps_lookups_in_sync
+    assert_raises(RuntimeError) do
+      @headers.transform_values! { |value| value == 'another' ? raise('stop') : value.upcase }
+    end
+
+    assert_equal 'EXPECTED', @headers.to_h['Exact-Case']
+    assert_equal 'EXPECTED', @headers['exact-case']
+  end
+
+  def test_update_accepts_objects_that_convert_to_hash
+    convertible = Object.new
+    def convertible.to_hash
+      { 'New-Header' => 'new' }
+    end
+    @headers.update(convertible)
+
+    assert_equal 'new', @headers['new-header']
+  end
+end
 
 # response_header.ru answers GET /foo with MixedCase-Header: MixedCase,
 # UPPERCASE-HEADER: UPPERCASE and lowercase-header: lowercase. It's used as a
