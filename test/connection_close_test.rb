@@ -32,6 +32,10 @@ class ConnectionCloseTest < Minitest::Test
     assert_reconnects_after "Connection: X-Foo, Close\r\n"
   end
 
+  def test_close_with_a_space_before_the_comma
+    assert_reconnects_after "Connection: close , X-Foo\r\n"
+  end
+
   def test_close_in_a_repeated_header
     assert_reconnects_after "Connection: close\r\nConnection: X-Foo\r\n"
   end

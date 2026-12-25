@@ -337,9 +337,7 @@ module Excon
       unless datum[:pipeline]
         datum = response(datum)
 
-        if datum[:unread_body]
-          reset
-        elsif !datum[:persistent] || connection_close?(datum[:response][:headers])
+        if datum[:unread_body] || !datum[:persistent] || connection_close?(datum[:response][:headers])
           reset
         end
 
