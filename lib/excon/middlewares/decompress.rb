@@ -50,6 +50,9 @@ module Excon
           check_limit(decoded.bytesize + chunk.bytesize, limit)
           decoded << chunk
         end
+        # GzipReader checks this itself
+        raise Zlib::BufError, 'unexpected end of deflate data' unless inflater.finished?
+
         decoded
       ensure
         inflater&.close
