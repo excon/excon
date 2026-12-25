@@ -78,9 +78,12 @@ module Excon
             if [301, 302, 303].include?(response[:status]) && !datum[:method].to_s.casecmp?('HEAD')
               params[:method] = :get
               params.delete(:body)
-              # The body is not sent again, so neither are the header fields describing it
+              params.delete(:request_block)
+              # The body is not sent again, so neither are the header fields describing
+              # or framing it
               params[:headers].delete_if do |key, _|
-                CONTENT_HEADERS.any? { |header| key.to_s.casecmp?(header) }
+                CONTENT_HEADERS.any? { |header| key.to_s.casecmp?(header) } ||
+                  key.to_s.casecmp?('Transfer-Encoding')
               end
             end
             # drop sensitive headers in any casing
