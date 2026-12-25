@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- drop :request_block and any Transfer-Encoding header when RedirectFollower turns a request into a GET on a 301, 302 or 303 redirect. Before, the followed GET kept :request_block, so excon sent Transfer-Encoding: chunked and called :request_block again (raising NoMethodError wrapped in Excon::Error::Socket if it returned nil after the first request)
 - read every element of a comma-separated response header such as Content-Encoding or Transfer-Encoding when it has an empty element, e.g. from a repeated header whose first value is empty. Before, the elements after it were dropped, so a gzip body was not decompressed
 - raise Excon::Error::InvalidParameter for a :chunk_size that is not a positive integer. Before, chunk_size: 0 made a response read loop forever with nonblock: false, and raise EOFError with nonblock: true
 - return an empty body for a gzip response that decompresses to nothing. Since 1.18.0 it raised Excon::Error::Socket (undefined method 'bytesize' for nil), unless :decompression_limit was nil

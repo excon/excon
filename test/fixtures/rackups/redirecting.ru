@@ -8,7 +8,7 @@ app = lambda do |env|
     [303, { 'location' => "#{request.base_url}/second" }, []]
   in ['GET' | 'HEAD', '/second']
     post_body = request.body.read
-    if post_body == '' && env['CONTENT_LENGTH'].nil?
+    if post_body == '' && env['CONTENT_LENGTH'].nil? && env['HTTP_TRANSFER_ENCODING'].nil?
       [200, { 'content-type' => 'text/plain' }, ['ok']]
     else
       [200, { 'content-type' => 'application/json' }, [JSON.pretty_generate(env)]]
