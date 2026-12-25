@@ -199,6 +199,27 @@ class HeaderTest < Minitest::Test
     assert_equal 'another', @headers['another-fixture']
   end
 
+  def test_include_is_case_insensitive
+    assert_includes @headers, 'exact-case'
+    refute_includes @headers, 'missing-header'
+  end
+
+  def test_dig_is_case_insensitive
+    @headers['Nested'] = { 'a' => ['b'] }
+
+    assert_equal 'expected', @headers.dig('exact-case')
+    assert_equal 'b', @headers.dig('nested', 'a', 0)
+    assert_nil @headers.dig('missing-header', 'a')
+  end
+
+  def test_slice_is_case_insensitive
+    assert_equal({ 'Exact-Case' => 'expected' }, @headers.slice('exact-case', 'missing-header'))
+  end
+
+  def test_except_is_case_insensitive
+    assert_equal({ 'Another-Fixture' => 'another' }, @headers.except('exact-case', 'missing-header'))
+  end
+
   def test_bracket_constructor_builds_case_insensitive_lookups
     headers = Excon::Headers['Exact-Case', 'expected', 'Another-Fixture', 'another']
     assert_equal 'expected', headers['exact-case']

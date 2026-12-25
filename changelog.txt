@@ -9,6 +9,7 @@ Unreleased
 - send no Content-Length for HEAD and OPTIONS requests without a body, as was already the case for GET. Before, they sent Content-Length: 0, or the caller's Content-Length if one was set, which is now dropped
 - don't retry an :idempotent request whose response can't be decoded, i.e. a corrupt gzip or deflate body, a body over :decompression_limit, or a malformed header. Before, the same response was usually requested :retry_limit times before the error was raised. The error is still an Excon::Error::Socket, and a gzip body that ends early is still retried, as the connection may have been dropped
 - raise EOFError, wrapped in Excon::Error::Socket, when the connection closes partway through a line of a response with nonblock: false, as with nonblock: true. Before, a header cut off this way could be reported as malformed
+- make include?, dig, slice and except of Excon::Headers case-insensitive, like key? and []. Before, they only found a header in the letter case it was received in
 
 v1.24.0 2026-12-23
 ==================
