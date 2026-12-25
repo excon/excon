@@ -337,15 +337,7 @@ module Excon
       unless datum[:pipeline]
         datum = response(datum)
 
-        if datum[:unread_body]
-          reset
-        elsif datum[:persistent]
-          if (key = datum[:response][:headers].keys.detect {|k| k.casecmp?('Connection') })
-            if datum[:response][:headers][key].casecmp?('close')
-              reset
-            end
-          end
-        else
+        if datum[:unread_body] || !datum[:persistent] || connection_close?(datum[:response][:headers])
           reset
         end
 
@@ -399,15 +391,7 @@ module Excon
         Excon::Response.new(datum[:response])
       end
 
-      if unread_body
-        reset
-      elsif @data[:persistent]
-        if (key = responses.last[:headers].keys.detect {|k| k.casecmp?('Connection') })
-          if responses.last[:headers][key].casecmp?('close')
-            reset
-          end
-        end
-      else
+      if unread_body || !@data[:persistent] || connection_close?(responses.last[:headers])
         reset
       end
 
@@ -476,6 +460,13 @@ module Excon
     end
 
     private
+
+    # True if the server closes the connection after the response with these
+    # headers. Connection is a list, so "close" can come with other options.
+    def connection_close?(headers)
+      key = headers.keys.detect { |k| k.casecmp?('Connection') }
+      split_header_value(headers[key]).any? { |option| option.strip.casecmp?('close') }
+    end
 
     # The byte size of a request body, or nil if it can't be known up front:
     # a pipe, FIFO, device, or socket reports a size of 0 whatever it holds.
