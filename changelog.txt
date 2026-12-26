@@ -11,6 +11,7 @@ Unreleased
 - don't retry an :idempotent request whose response can't be decoded, i.e. a corrupt gzip or deflate body, a body over :decompression_limit, or a malformed header. Before, the same response was usually requested :retry_limit times before the error was raised. The error is still an Excon::Error::Socket, and a gzip body that ends early is still retried, as the connection may have been dropped
 - raise EOFError, wrapped in Excon::Error::Socket, when the connection closes partway through a line of a response with nonblock: false, as with nonblock: true. Before, a header cut off this way could be reported as malformed
 - open a new connection after a response whose Connection header lists close with other options, e.g. "close, X-Foo" or a repeated Connection header. Before, a :persistent connection was used again after the server closed it, so the next request failed
+- skip interim responses such as 100 Continue and 103 Early Hints and return the final response after them. Before, the interim response was returned, with the final one as its body, or the request timed out if the server kept the connection open
 
 v1.24.0 2026-12-23
 ==================
