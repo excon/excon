@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- preserve existing percent escapes in EscapePath. Before, an encoded slash such as %2F became a path separator.
 - drop :request_block and any Transfer-Encoding header when RedirectFollower turns a request into a GET on a 301, 302 or 303 redirect. Before, the followed GET kept :request_block, so excon sent Transfer-Encoding: chunked and called :request_block again (raising NoMethodError wrapped in Excon::Error::Socket if it returned nil after the first request)
 - open a new connection when the server closed a :persistent one since the last request, or when it has unread data. Before, a request on a closed connection failed unless it was retried, and unread data was read as the response to the next request. A close or data that arrives after the check isn't detected
 - include the address in the error for a refused connection on JRuby again, e.g. connect(2) for 127.0.0.1:80. It has been missing since 1.13.0, and still is under a fiber scheduler
