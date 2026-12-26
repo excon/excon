@@ -196,6 +196,55 @@ class DecompressStubTest < Minitest::Test
     assert_equal '', response.headers['Content-Encoding']
   end
 
+  def test_concatenated_gzip_members_are_decompressed
+    body = Zlib.gzip('hello') + Zlib.gzip('') + Zlib.gzip(' world')
+    Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'gzip' }, status: 200 })
+
+    response = Excon.new('http://example.com', mock: true).request(method: :get, decompression_limit: 11)
+
+    assert_equal 'hello world', response.body
+    assert_equal '', response.headers['Content-Encoding']
+  end
+
+  def test_gzip_members_in_a_utf8_tagged_body
+    body = (Zlib.gzip('hello') + Zlib.gzip(' world')).force_encoding(Encoding::UTF_8)
+    Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'gzip' }, status: 200 })
+
+    response = Excon.new('http://example.com', mock: true).request(method: :get)
+
+    assert_equal 'hello world', response.body
+  end
+
+  def test_gzip_limit_applies_across_members
+    body = Zlib.gzip('hello') + Zlib.gzip(' world')
+    Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'gzip' }, status: 200 })
+
+    error = assert_raises(Excon::Error::Socket) do
+      Excon.new('http://example.com', mock: true).request(method: :get, decompression_limit: 10)
+    end
+    assert_instance_of Excon::Error::ResponseParse, error.socket_error
+  end
+
+  def test_gzip_members_without_a_limit
+    # without a limit, GzipReader returns text in the default external encoding
+    # rather than binary, so use non-ASCII text to check the members still join
+    body = Zlib.gzip('héllo') + Zlib.gzip(' wörld')
+    Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'gzip' }, status: 200 })
+
+    response = Excon.new('http://example.com', mock: true).request(method: :get, decompression_limit: nil)
+
+    assert_equal 'héllo wörld'.b, response.body.b
+  end
+
+  def test_data_after_the_last_gzip_member_is_ignored
+    body = Zlib.gzip('hello') + ("\0" * 20)
+    Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'gzip' }, status: 200 })
+
+    response = Excon.new('http://example.com', mock: true).request(method: :get)
+
+    assert_equal 'hello', response.body
+  end
+
   def test_deflate_body_that_ends_early_is_rejected
     assert_ends_early(Zlib.deflate('hello world')[0, 8])
   end
