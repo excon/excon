@@ -110,6 +110,7 @@ class ConnectTimeoutClosesSocketTest < Minitest::Test
   include WithoutProxyEnv
 
   def setup
+    skip 'JRuby does not support Socket#listen' if RUBY_PLATFORM == 'java'
     skip 'needs /proc/self/fd to count open sockets' unless File.directory?('/proc/self/fd')
 
     @server = ::Socket.new(:INET, :STREAM)
