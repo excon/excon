@@ -13,6 +13,11 @@ app = lambda do |env|
     else
       [200, { 'content-type' => 'application/json' }, [JSON.pretty_generate(env)]]
     end
+  in ['POST', '/307' | '/308']
+    request.body.read
+    [request.path_info[1..].to_i, { 'location' => "#{request.base_url}/echo" }, []]
+  in ['POST', '/echo']
+    [200, { 'content-type' => 'text/plain' }, [request.body.read]]
   else
     [404, { 'content-type' => 'text/plain' }, ['Not Found']]
   end

@@ -99,6 +99,7 @@ class RedirectFollowerTest < Minitest::Test
 
   def test_keeps_request_block_and_transfer_encoding_when_redirect_keeps_method
     request_block = -> { '' }
+    def request_block.rewind; end
     [307, 308].each do |status|
       redirected = follow_post_redirect(status, request_block: request_block,
                                                 headers: { 'Transfer-Encoding' => 'chunked' })
@@ -107,6 +108,55 @@ class RedirectFollowerTest < Minitest::Test
       assert_same request_block, redirected[:request_block], "after a #{status}"
       assert_equal 'chunked', redirected[:headers]['Transfer-Encoding'], "after a #{status}"
     end
+  end
+
+  def test_rewinds_request_block_when_redirect_keeps_method
+    [307, 308].each do |status|
+      rewinds = 0
+      request_block = -> { '' }
+      request_block.define_singleton_method(:rewind) { rewinds += 1 }
+
+      follow_post_redirect(status, request_block: request_block)
+
+      assert_equal 1, rewinds, "after a #{status}"
+    end
+  end
+
+  def test_returns_redirect_when_request_block_cannot_be_rewound
+    [307, 308].each do |status|
+      redirected = silence_warnings { follow_post_redirect(status, request_block: -> { '' }) }
+
+      assert_nil redirected, "after a #{status}"
+    end
+  end
+
+  # A HEAD stays a HEAD on a 301, 302 or 303, so its block is sent again too
+  def test_rewinds_request_block_when_head_is_redirected
+    [301, 302, 303].each do |status|
+      rewinds = 0
+      request_block = -> { '' }
+      request_block.define_singleton_method(:rewind) { rewinds += 1 }
+
+      assert_equal :head, redirected_method(status, :head, request_block: request_block), "after a #{status}"
+      assert_equal 1, rewinds, "after a #{status}"
+    end
+  end
+
+  def test_returns_redirect_when_head_request_block_cannot_be_rewound
+    [301, 302, 303].each do |status|
+      method = silence_warnings { redirected_method(status, :head, request_block: -> { '' }) }
+
+      assert_nil method, "after a #{status}"
+    end
+  end
+
+  def test_leaves_request_block_alone_when_redirect_changes_method_to_get
+    request_block = -> { '' }
+    def request_block.rewind
+      raise 'rewound'
+    end
+
+    assert_equal :get, follow_post_redirect(303, request_block: request_block)[:method]
   end
 
   def follow_post_redirect(status, **params)
@@ -129,11 +179,11 @@ class RedirectFollowerTest < Minitest::Test
     redirected
   end
 
-  def redirected_method(status, method)
+  def redirected_method(status, method, **params)
     redirected = nil
     Excon.stub({ path: '/old' }, { headers: { 'Location' => '/new' }, status: status })
-    Excon.stub({ path: '/new' }) do |params|
-      redirected = params
+    Excon.stub({ path: '/new' }) do |req|
+      redirected = req
       { status: 200 }
     end
 
@@ -141,9 +191,9 @@ class RedirectFollowerTest < Minitest::Test
       'http://127.0.0.1:9292',
       middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower],
       mock: true
-    ).request(method: method, path: '/old')
+    ).request(method: method, path: '/old', **params)
 
-    redirected[:method]
+    redirected && redirected[:method]
   end
 
   def test_keeps_head_when_redirect_changes_other_methods_to_get
@@ -221,7 +271,8 @@ end
 
 # redirecting.ru answers POST /first with a 303 to /second, and GET /second
 # with 'ok' only if the request has no body, no Content-Length and no
-# Transfer-Encoding (otherwise it dumps the request env as JSON).
+# Transfer-Encoding (otherwise it dumps the request env as JSON). It answers
+# POST /307 and /308 with that status to /echo, which returns the request body.
 class RedirectFollowerPostTest < Minitest::Test
   include TestServer
   include WithoutProxyEnv
@@ -263,12 +314,48 @@ class RedirectFollowerPostTest < Minitest::Test
     assert_equal 'ok', response.body
   end
 
+  # Chunks a block can be rewound to send again
+  class Chunker
+    def initialize(*chunks)
+      @chunks = chunks
+      rewind
+    end
+
+    def call
+      @remaining.shift.to_s
+    end
+
+    def rewind
+      @remaining = @chunks.dup
+    end
+  end
+
+  def test_sends_the_whole_request_block_again_when_method_is_kept
+    [307, 308].each do |status|
+      response = post_first(path: "/#{status}", request_block: Chunker.new('Some_', 'content'))
+
+      assert_equal 200, response.status, "after a #{status}"
+      assert_equal 'Some_content', response.body, "after a #{status}"
+    end
+  end
+
+  def test_does_not_resend_a_request_block_without_rewind
+    [307, 308].each do |status|
+      chunks = ['Some_content']
+      response = silence_warnings do
+        post_first(path: "/#{status}", request_block: -> { chunks.shift.to_s })
+      end
+
+      assert_equal status, response.status
+    end
+  end
+
   private
 
-  def post_first(**params)
+  def post_first(path: '/first', **params)
     Excon.post(
       'http://127.0.0.1:9292',
-      path: '/first',
+      path: path,
       middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower],
       **params
     )

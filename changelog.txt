@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- rewind :request_block before RedirectFollower sends it again, as on a 307 or 308 redirect. A block that can't be rewound is not sent again: excon warns and returns the redirect response. Before, the spent block was called again, so the body was sent empty (or raised Excon::Error::Socket if the block returned nil). A block that restarts by itself needs a #rewind method now to be followed
 - decompress every member of a gzip response, not just the first, and apply :decompression_limit to the combined body
 - preserve existing percent escapes in EscapePath. Before, an encoded slash such as %2F became a path separator.
 - drop :request_block and any Transfer-Encoding header when RedirectFollower turns a request into a GET on a 301, 302 or 303 redirect. Before, the followed GET kept :request_block, so excon sent Transfer-Encoding: chunked and called :request_block again (raising NoMethodError wrapped in Excon::Error::Socket if it returned nil after the first request)
