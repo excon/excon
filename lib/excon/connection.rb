@@ -138,6 +138,9 @@ module Excon
             raise Excon::Errors::InvalidQuery, "query contains unsafe \"\\0\", \"\\n\" or \"\\r\""
           end
 
+          # #requests checks once for all its requests, as responses to the
+          # first ones may arrive while the others are sent
+          reset_unless_reusable unless datum[:pipeline]
           socket(datum).data = datum
           # start with "METHOD /path"
           request = datum[:method].to_s.upcase + ' '
@@ -374,6 +377,7 @@ module Excon
       pipeline_params.each {|params| params.merge!(:pipeline => true, :persistent => true) }
       pipeline_params.last[:persistent] = @data[:persistent]
 
+      reset_unless_reusable
       datums = pipeline_params.map do |params|
         request(params)
       end
@@ -623,6 +627,13 @@ module Excon
       else
         Excon::Socket.new(datum)
       end
+    end
+
+    # Closes a socket kept from an earlier request if it can't be used again, so
+    # that the next request opens a new one.
+    def reset_unless_reusable
+      kept_socket = sockets[@socket_key]
+      reset if kept_socket && !kept_socket.reusable?
     end
 
     def sockets
