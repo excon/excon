@@ -394,6 +394,28 @@ class NoProxyEnvironmentTest < Minitest::Test
     assert Excon.new('http://[2001:db8::1]').data[:proxy]
   end
 
+  def test_no_proxy_ipv6_address_without_brackets
+    ENV['no_proxy'] = 'localhost,127.0.0.1,::1,fe80::1'
+
+    assert_nil Excon.new('http://[::1]').data[:proxy]
+    assert_nil Excon.new('http://[fe80::1]:8080').data[:proxy]
+    assert_nil Excon.new('http://127.0.0.1').data[:proxy]
+    assert Excon.new('http://[fe80::2]').data[:proxy]
+  end
+
+  def test_no_proxy_ipv6_address_without_brackets_does_not_match_ipv4_addresses
+    ENV['no_proxy'] = '::1'
+
+    assert Excon.new('http://10.0.0.1').data[:proxy]
+  end
+
+  def test_no_proxy_ipv6_cidr_without_brackets
+    ENV['no_proxy'] = 'fc00::/7'
+
+    assert_nil Excon.new('http://[fd12::1]').data[:proxy]
+    assert Excon.new('http://[2001:db8::1]').data[:proxy]
+  end
+
   def test_no_proxy_ip_does_not_match_hostname
     ENV['no_proxy'] = '10.0.0.0/8'
 
