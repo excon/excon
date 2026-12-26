@@ -357,6 +357,15 @@ class NoProxyEnvironmentTest < Minitest::Test
     assert Excon.new('http://notexample.com').data[:proxy]
   end
 
+  def test_no_proxy_ignores_letter_case
+    ENV['no_proxy'] = 'example.com, .Example.org'
+
+    assert_nil Excon.new('http://Example.com').data[:proxy]
+    assert_nil Excon.new('http://API.EXAMPLE.COM').data[:proxy]
+    assert_nil Excon.new('http://sub.example.org').data[:proxy]
+    assert Excon.new('http://NotExample.com').data[:proxy]
+  end
+
   def test_no_proxy_ipv4_address
     ENV['no_proxy'] = '10.0.0.1'
 
