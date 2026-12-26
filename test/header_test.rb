@@ -212,8 +212,22 @@ class HeaderTest < Minitest::Test
     assert_nil @headers.dig('missing-header', 'a')
   end
 
+  def test_dig_into_a_string_raises_type_error
+    assert_raises(TypeError) { @headers.dig('exact-case', 'a') }
+  end
+
   def test_slice_is_case_insensitive
     assert_equal({ 'Exact-Case' => 'expected' }, @headers.slice('exact-case', 'missing-header'))
+  end
+
+  def test_slice_keeps_the_requested_order
+    assert_equal %w[Another-Fixture Exact-Case], @headers.slice('another-fixture', 'exact-case').keys
+  end
+
+  def test_slice_returns_every_spelling
+    @headers['exact-case'] = 'other'
+
+    assert_equal({ 'Exact-Case' => 'expected', 'exact-case' => 'other' }, @headers.slice('EXACT-CASE'))
   end
 
   def test_except_is_case_insensitive

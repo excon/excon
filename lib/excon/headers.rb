@@ -74,8 +74,7 @@ module Excon
 
     # Hash#dig reads the stored keys directly, without calling #[]
     def dig(key, *rest)
-      value = self[key]
-      rest.empty? || value.nil? ? value : value.dig(*rest)
+      @downcased.dig(key.to_s.downcase, *rest)
     end
 
     def except(*keys)
@@ -83,9 +82,12 @@ module Excon
       reject { |key, _| downcased_keys.include?(key.to_s.downcase) }
     end
 
+    # Returns every spelling of each key, in the order the keys were given
     def slice(*keys)
-      downcased_keys = keys.map { |key| key.to_s.downcase }
-      select { |key, _| downcased_keys.include?(key.to_s.downcase) }
+      keys.each_with_object({}) do |key, result|
+        downcased_key = key.to_s.downcase
+        each_pair { |k, v| result[k] = v if k.to_s.downcase == downcased_key }
+      end
     end
 
     def merge(other_hash)
