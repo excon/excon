@@ -56,13 +56,25 @@ module Excon
       end
 
       def gunzip(body, limit)
-        reader = Zlib::GzipReader.new(StringIO.new(body))
-        # #read with a length returns nil, not '', when there is no data
-        decoded = (limit.nil? ? reader.read : reader.read(limit + 1)) || ''.b
-        check_limit(decoded.bytesize, limit)
+        io = StringIO.new(body)
+        decoded = ''.b
+        loop do
+          chunk = read_gzip_member(io, limit && (limit - decoded.bytesize))
+          check_limit(decoded.bytesize + chunk.bytesize, limit)
+          decoded = decoded.empty? ? chunk : decoded << chunk
+          break unless body.byteslice(io.pos, 2) == "\x1f\x8b".b
+        end
         decoded
+      end
+
+      def read_gzip_member(io, remaining)
+        reader = Zlib::GzipReader.new(io)
+        chunk = remaining.nil? ? reader.read : reader.read(remaining + 1)
+        # The reader may have buffered the start of the next gzip member.
+        io.pos -= reader.unused.bytesize if reader.unused
+        chunk || ''.b
       ensure
-        reader&.close
+        reader&.finish
       end
 
       def check_limit(size, limit)
