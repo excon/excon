@@ -292,6 +292,8 @@ class SocketReadlineGrowthTest < Minitest::Test
   LINES = 32 * 1024
 
   def test_readline_cpu_time_grows_linearly_with_buffered_lines
+    skip 'needs the process CPU clock (e.g. not on JRuby)' unless defined?(Process::CLOCK_PROCESS_CPUTIME_ID)
+
     small = cpu_time(LINES)
     large = cpu_time(LINES * 8)
 

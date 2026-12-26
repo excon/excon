@@ -138,6 +138,9 @@ module Excon
             raise Excon::Errors::InvalidQuery, "query contains unsafe \"\\0\", \"\\n\" or \"\\r\""
           end
 
+          # #requests checks once for all its requests, as responses to the
+          # first ones may arrive while the others are sent
+          reset_unless_reusable unless datum[:pipeline]
           socket(datum).data = datum
           # start with "METHOD /path"
           request = datum[:method].to_s.upcase + ' '
@@ -374,6 +377,7 @@ module Excon
       pipeline_params.each {|params| params.merge!(:pipeline => true, :persistent => true) }
       pipeline_params.last[:persistent] = @data[:persistent]
 
+      reset_unless_reusable
       datums = pipeline_params.map do |params|
         request(params)
       end
@@ -625,6 +629,13 @@ module Excon
       end
     end
 
+    # Closes a socket kept from an earlier request if it can't be used again, so
+    # that the next request opens a new one.
+    def reset_unless_reusable
+      kept_socket = sockets[@socket_key]
+      reset if kept_socket && !kept_socket.reusable?
+    end
+
     def sockets
       # Threads sharing this connection all read and write @_excon_sockets.
       # On a Ruby without a GVL (JRuby) concurrent updates can lose another
@@ -677,18 +688,19 @@ module Excon
 
     def proxy_from_env
       if (no_proxy_env = ENV['no_proxy'] || ENV['NO_PROXY'])
-        no_proxy_list = no_proxy_env.scan(/\s*(?:\[([\dA-Fa-f:\/]+)\]|\*?\.?([^\s,:]+))(?::(\d+))?\s*/i).map { |e|
-          if e[0]
+        # an IPv6 address may be in brackets, and has to be if a port follows it
+        no_proxy_list = no_proxy_env.scan(/\s*(?:\[([\dA-Fa-f:\/]+)\]|((?:\h*:){2}[\h:.\/]*)|\*?\.?([^\s,:]+))(?::(\d+))?\s*/i).map { |bracketed, ipv6, host, port|
+          if (address = bracketed || ipv6)
             begin
-              [IPAddr.new(e[0]), e[2]]
+              [IPAddr.new(address), port]
             rescue IPAddr::Error
               nil
             end
           else
             begin
-              [IPAddr.new(e[1]), e[2]]
+              [IPAddr.new(host), port]
             rescue IPAddr::Error
-              [e[1], e[2]]
+              [host, port]
             end
           end
         }.reject { |e| e.nil? || e[0].nil? }
