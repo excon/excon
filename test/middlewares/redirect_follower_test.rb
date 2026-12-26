@@ -75,6 +75,60 @@ class RedirectFollowerTest < Minitest::Test
     assert_equal 'application/json', redirected[:headers]['Accept']
   end
 
+  def test_drops_request_block_when_redirect_changes_method_to_get
+    [301, 302, 303].each do |status|
+      redirected = follow_post_redirect(status, request_block: -> { '' })
+
+      assert_equal :get, redirected[:method], "after a #{status}"
+      refute redirected.key?(:request_block), "after a #{status}"
+    end
+  end
+
+  def test_drops_transfer_encoding_when_redirect_changes_method_to_get
+    [301, 302, 303].each do |status|
+      redirected = follow_post_redirect(
+        status,
+        request_block: -> { '' },
+        headers: { 'transfer-encoding' => 'chunked', 'Accept' => 'text/plain' }
+      )
+
+      assert_nil redirected[:headers]['transfer-encoding'], "after a #{status}"
+      assert_equal 'text/plain', redirected[:headers]['Accept'], "after a #{status}"
+    end
+  end
+
+  def test_keeps_request_block_and_transfer_encoding_when_redirect_keeps_method
+    request_block = -> { '' }
+    [307, 308].each do |status|
+      redirected = follow_post_redirect(status, request_block: request_block,
+                                                headers: { 'Transfer-Encoding' => 'chunked' })
+
+      assert_equal :post, redirected[:method], "after a #{status}"
+      assert_same request_block, redirected[:request_block], "after a #{status}"
+      assert_equal 'chunked', redirected[:headers]['Transfer-Encoding'], "after a #{status}"
+    end
+  end
+
+  def follow_post_redirect(status, **params)
+    redirected = nil
+    Excon.stubs.clear
+    Excon.stub({ path: '/old' }, { headers: { 'Location' => '/new' }, status: status })
+    Excon.stub({ path: '/new' }) do |req|
+      redirected = req
+      { status: 200 }
+    end
+
+    Excon.post(
+      'http://127.0.0.1:9292',
+      path: '/old',
+      middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower],
+      mock: true,
+      **params
+    )
+
+    redirected
+  end
+
   def redirected_method(status, method)
     redirected = nil
     Excon.stub({ path: '/old' }, { headers: { 'Location' => '/new' }, status: status })
@@ -166,8 +220,8 @@ class RedirectFollowerTest < Minitest::Test
 end
 
 # redirecting.ru answers POST /first with a 303 to /second, and GET /second
-# with 'ok' only if the request has no body and no Content-Length (otherwise
-# it dumps the request env as JSON).
+# with 'ok' only if the request has no body, no Content-Length and no
+# Transfer-Encoding (otherwise it dumps the request env as JSON).
 class RedirectFollowerPostTest < Minitest::Test
   include TestServer
   include WithoutProxyEnv
@@ -183,5 +237,40 @@ class RedirectFollowerPostTest < Minitest::Test
     )
 
     assert_equal 'ok', response.body
+  end
+
+  def test_drops_request_block_when_303_turns_post_into_get
+    chunks = ['a=Some_content', '']
+    calls = 0
+    request_block = lambda do
+      calls += 1
+      chunks.shift
+    end
+    response = post_first(request_block: request_block)
+
+    assert_equal 'ok', response.body
+    # called twice for the initial POST ('a=Some_content', then ''), never for the GET
+    assert_equal 2, calls
+  end
+
+  def test_drops_request_block_and_transfer_encoding_when_303_turns_post_into_get
+    chunks = ['a=Some_content']
+    response = post_first(
+      headers: { 'Transfer-Encoding' => 'chunked' },
+      request_block: -> { chunks.shift.to_s }
+    )
+
+    assert_equal 'ok', response.body
+  end
+
+  private
+
+  def post_first(**params)
+    Excon.post(
+      'http://127.0.0.1:9292',
+      path: '/first',
+      middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower],
+      **params
+    )
   end
 end
