@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- rewind :request_block before RedirectFollower sends it again, as on a 307 or 308 redirect. A block that can't be rewound is not sent again: excon warns and returns the redirect response. Before, the spent block was called again, so the body was sent empty (or raised Excon::Error::Socket if the block returned nil). A block that restarts by itself needs a #rewind method now to be followed
 - drop :request_block and any Transfer-Encoding header when RedirectFollower turns a request into a GET on a 301, 302 or 303 redirect. Before, the followed GET kept :request_block, so excon sent Transfer-Encoding: chunked and called :request_block again (raising NoMethodError wrapped in Excon::Error::Socket if it returned nil after the first request)
 - open a new connection when the server closed a :persistent one since the last request, or when it has unread data. Before, a request on a closed connection failed unless it was retried, and unread data was read as the response to the next request. A close or data that arrives after the check isn't detected
 - match IPv6 addresses without brackets in no_proxy, e.g. ::1 or fc00::/7. Before, no_proxy=::1 was read as the host name 1, so requests to [::1] were sent through the proxy, and requests to any IPv4 address ending in .1 were not

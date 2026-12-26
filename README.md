@@ -253,6 +253,12 @@ file.close
 
 Iterating in this way allows you to have more granular control over writes and to write things where you can not calculate the overall length up front.
 
+A block is read to its end by the request, so it has to implement `rewind` to be sent a second time: when `:idempotent` retries the request, or when `Excon::Middleware::RedirectFollower` follows a redirect that sends the body again (such as a 307 or 308). Without `rewind` excon warns, and returns the redirect response or does not retry. A lambda can be given one:
+
+```ruby
+chunker.define_singleton_method(:rewind) { file.rewind }
+```
+
 ## Pipelining Requests
 
 You can make use of HTTP pipelining to improve performance. Instead of the normal request/response cycle, pipelining sends a series of requests and then receives a series of responses. You can take advantage of this using the `requests` method, which takes an array of params where each is a hash like request would receive and returns an array of responses.

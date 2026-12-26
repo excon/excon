@@ -51,6 +51,19 @@ module Excon
             # Without a Location there is nowhere to go, so return the response as is
             return @stack.response_call(datum) unless location
 
+            # A 301, 302 or 303 turns the request into a GET, except for a HEAD,
+            # which stays a HEAD (RFC 9110 15.4.2-15.4.4) so no body is downloaded
+            becomes_get = [301, 302, 303].include?(datum[:response][:status]) &&
+                          !datum[:method].to_s.casecmp?('HEAD')
+
+            # Otherwise the body is sent again, but the first request has already
+            # read :request_block, so it has to be rewound
+            resend_block = !becomes_get && datum.has_key?(:request_block)
+            if resend_block && !datum[:request_block].respond_to?(:rewind)
+              Excon.display_warning('Excon requests with a :request_block must implement #rewind to follow a redirect that sends the body again.')
+              return @stack.response_call(datum)
+            end
+
             if datum[:redirects_remaining] <= 0
               raise Excon::Errors::TooManyRedirects
             end
@@ -63,7 +76,7 @@ module Excon
             uri = uri_parser.join(base_uri, location)
 
             # delete old/redirect response and remote_ip
-            response = datum.delete(:response)
+            datum.delete(:response)
             datum.delete(:remote_ip)
 
             params = datum.dup
@@ -73,9 +86,7 @@ module Excon
             params.delete(:user)
 
             params[:headers] = datum[:headers].dup
-            # A 301, 302 or 303 turns the request into a GET, except for a HEAD,
-            # which stays a HEAD (RFC 9110 15.4.2-15.4.4) so no body is downloaded
-            if [301, 302, 303].include?(response[:status]) && !datum[:method].to_s.casecmp?('HEAD')
+            if becomes_get
               params[:method] = :get
               params.delete(:body)
               params.delete(:request_block)
@@ -102,6 +113,7 @@ module Excon
             params[:user] = Utils.unescape_uri(uri.user) if uri.user
             params[:password] = Utils.unescape_uri(uri.password) if uri.password
 
+            params[:request_block].rewind if resend_block
             response = Excon::Connection.new(params).request
             datum.merge!({
               :remote_ip  => response.remote_ip,
