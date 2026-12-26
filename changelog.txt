@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- open a new connection when the server closed a :persistent one since the last request, or when it has unread data. Before, a request on a closed connection failed unless it was retried, and unread data was read as the response to the next request. A close or data that arrives after the check isn't detected
+
 v1.25.0 2026-12-26
 ==================
 
