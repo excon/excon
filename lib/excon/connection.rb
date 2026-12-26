@@ -688,18 +688,19 @@ module Excon
 
     def proxy_from_env
       if (no_proxy_env = ENV['no_proxy'] || ENV['NO_PROXY'])
-        no_proxy_list = no_proxy_env.scan(/\s*(?:\[([\dA-Fa-f:\/]+)\]|\*?\.?([^\s,:]+))(?::(\d+))?\s*/i).map { |e|
-          if e[0]
+        # an IPv6 address may be in brackets, and has to be if a port follows it
+        no_proxy_list = no_proxy_env.scan(/\s*(?:\[([\dA-Fa-f:\/]+)\]|((?:\h*:){2}[\h:.\/]*)|\*?\.?([^\s,:]+))(?::(\d+))?\s*/i).map { |bracketed, ipv6, host, port|
+          if (address = bracketed || ipv6)
             begin
-              [IPAddr.new(e[0]), e[2]]
+              [IPAddr.new(address), port]
             rescue IPAddr::Error
               nil
             end
           else
             begin
-              [IPAddr.new(e[1]), e[2]]
+              [IPAddr.new(host), port]
             rescue IPAddr::Error
-              [e[1], e[2]]
+              [host, port]
             end
           end
         }.reject { |e| e.nil? || e[0].nil? }
