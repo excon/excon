@@ -130,6 +130,26 @@ class RedirectFollowerTest < Minitest::Test
     end
   end
 
+  # A HEAD stays a HEAD on a 301, 302 or 303, so its block is sent again too
+  def test_rewinds_request_block_when_head_is_redirected
+    [301, 302, 303].each do |status|
+      rewinds = 0
+      request_block = -> { '' }
+      request_block.define_singleton_method(:rewind) { rewinds += 1 }
+
+      assert_equal :head, redirected_method(status, :head, request_block: request_block), "after a #{status}"
+      assert_equal 1, rewinds, "after a #{status}"
+    end
+  end
+
+  def test_returns_redirect_when_head_request_block_cannot_be_rewound
+    [301, 302, 303].each do |status|
+      method = silence_warnings { redirected_method(status, :head, request_block: -> { '' }) }
+
+      assert_nil method, "after a #{status}"
+    end
+  end
+
   def test_leaves_request_block_alone_when_redirect_changes_method_to_get
     request_block = -> { '' }
     def request_block.rewind
@@ -159,11 +179,11 @@ class RedirectFollowerTest < Minitest::Test
     redirected
   end
 
-  def redirected_method(status, method)
+  def redirected_method(status, method, **params)
     redirected = nil
     Excon.stub({ path: '/old' }, { headers: { 'Location' => '/new' }, status: status })
-    Excon.stub({ path: '/new' }) do |params|
-      redirected = params
+    Excon.stub({ path: '/new' }) do |req|
+      redirected = req
       { status: 200 }
     end
 
@@ -171,9 +191,9 @@ class RedirectFollowerTest < Minitest::Test
       'http://127.0.0.1:9292',
       middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower],
       mock: true
-    ).request(method: method, path: '/old')
+    ).request(method: method, path: '/old', **params)
 
-    redirected[:method]
+    redirected && redirected[:method]
   end
 
   def test_keeps_head_when_redirect_changes_other_methods_to_get

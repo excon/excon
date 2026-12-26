@@ -253,7 +253,7 @@ file.close
 
 Iterating in this way allows you to have more granular control over writes and to write things where you can not calculate the overall length up front.
 
-A block is read to its end by the request, so it has to implement `rewind` to be sent a second time: when `:idempotent` retries the request, or when `Excon::Middleware::RedirectFollower` follows a redirect that sends the body again (such as a 307 or 308). Without `rewind` excon warns, and returns the redirect response or does not retry. A lambda can be given one:
+A block is read to its end by the request, so it has to implement `rewind` to be sent a second time: when `:idempotent` retries the request, or when `Excon::Middleware::RedirectFollower` follows a redirect that sends the body again (such as a 307 or 308). Without `rewind`, excon does not retry, or returns the redirect response. It only warns if `$VERBOSE` or `EXCON_DEBUG` is set, so check the response status or pass `:expects` to notice an unfollowed redirect. A lambda can be given one:
 
 ```ruby
 chunker.define_singleton_method(:rewind) { file.rewind }
