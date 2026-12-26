@@ -68,8 +68,25 @@ module Excon
     def has_key?(key)
       raw_key?(key) || @downcased.has_key?(key.to_s.downcase)
     end
+    alias_method :include?, :has_key?
     alias_method :key?, :has_key?
     alias_method :member?, :has_key?
+
+    # Hash#dig reads the stored keys directly, without calling #[]
+    def dig(key, *rest)
+      value = self[key]
+      rest.empty? || value.nil? ? value : value.dig(*rest)
+    end
+
+    def except(*keys)
+      downcased_keys = keys.map { |key| key.to_s.downcase }
+      reject { |key, _| downcased_keys.include?(key.to_s.downcase) }
+    end
+
+    def slice(*keys)
+      downcased_keys = keys.map { |key| key.to_s.downcase }
+      select { |key, _| downcased_keys.include?(key.to_s.downcase) }
+    end
 
     def merge(other_hash)
       self.dup.merge!(other_hash)
