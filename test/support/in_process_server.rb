@@ -98,7 +98,12 @@ class InProcessServer
   end
 
   def stop_webrick
-    @server.shutdown if @server.is_a?(WEBrick::GenericServer)
+    begin
+      @server.shutdown if @server.is_a?(WEBrick::GenericServer)
+    rescue Errno::EPIPE
+      # the server thread saw the shutdown and closed its pipe before
+      # shutdown wrote to it, so it is already stopping
+    end
     @thread.kill unless @thread.nil? || @thread.join(5)
     dump_errors
   end
