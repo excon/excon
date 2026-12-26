@@ -69,12 +69,17 @@ module Excon
     def self.parse(socket, datum)
       # this will discard any trailing lines from the previous response if any.
       line = nil
-      loop do
+      status = 0
+      while status.zero?
         line = socket.readline
-        break if line[9,3].to_i != 0
+        status = line[9, 3].to_i
+        next unless interim_status?(status)
+
+        # skip the headers of the interim response, the final one comes next
+        nil until socket.readline.chomp.empty?
+        status = 0
       end
 
-      status = line[9, 3].to_i
       reason_phrase = line[13..-3] # -3 strips the trailing "\r\n"
 
       datum[:response] = {
@@ -180,6 +185,13 @@ module Excon
       headers.key?('Transfer-Encoding') || !/\A0+\z/.match?(headers['Content-Length'].to_s)
     end
     private_class_method :unread_body?
+
+    # A server can send any number of 1xx responses before the final one (RFC
+    # 9110, 15.2). 101 is final, as the connection isn't HTTP/1.1 after it.
+    def self.interim_status?(status)
+      status.between?(100, 199) && status != 101
+    end
+    private_class_method :interim_status?
 
     def self.parse_headers(socket, datum)
       last_key = nil
