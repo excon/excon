@@ -206,6 +206,15 @@ class DecompressStubTest < Minitest::Test
     assert_equal '', response.headers['Content-Encoding']
   end
 
+  def test_gzip_members_in_a_utf8_tagged_body
+    body = (Zlib.gzip('hello') + Zlib.gzip(' world')).force_encoding(Encoding::UTF_8)
+    Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'gzip' }, status: 200 })
+
+    response = Excon.new('http://example.com', mock: true).request(method: :get)
+
+    assert_equal 'hello world', response.body
+  end
+
   def test_gzip_limit_applies_across_members
     body = Zlib.gzip('hello') + Zlib.gzip(' world')
     Excon.stub({ method: :get }, { body: body, headers: { 'Content-Encoding' => 'gzip' }, status: 200 })

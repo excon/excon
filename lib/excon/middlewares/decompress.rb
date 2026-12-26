@@ -62,9 +62,13 @@ module Excon
           chunk = read_gzip_member(io, limit && (limit - decoded.bytesize))
           check_limit(decoded.bytesize + chunk.bytesize, limit)
           decoded = decoded.empty? ? chunk : decoded << chunk
-          break unless body.byteslice(io.pos, 2) == "\x1f\x8b".b
+          break unless gzip_member_at?(body, io.pos)
         end
         decoded
+      end
+
+      def gzip_member_at?(body, offset)
+        body.getbyte(offset) == 0x1f && body.getbyte(offset + 1) == 0x8b
       end
 
       def read_gzip_member(io, remaining)
