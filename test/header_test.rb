@@ -216,6 +216,20 @@ class HeaderTest < Minitest::Test
     assert_raises(TypeError) { @headers.dig('exact-case', 'a') }
   end
 
+  def test_fetch_values_is_case_insensitive
+    assert_equal %w[another expected], @headers.fetch_values('another-fixture', 'exact-case')
+  end
+
+  def test_fetch_values_missing_key_raises_key_error
+    error = assert_raises(KeyError) { @headers.fetch_values('exact-case', 'Missing-Header') }
+    assert_equal 'Missing-Header', error.key
+  end
+
+  def test_fetch_values_missing_key_calls_block
+    values = @headers.fetch_values('exact-case', 'Missing-Header') { |key| "called with #{key}" }
+    assert_equal ['expected', 'called with Missing-Header'], values
+  end
+
   def test_slice_is_case_insensitive
     assert_equal({ 'Exact-Case' => 'expected' }, @headers.slice('exact-case', 'missing-header'))
   end

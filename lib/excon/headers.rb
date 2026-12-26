@@ -65,6 +65,11 @@ module Excon
       end
     end
 
+    # raw_fetch handles a missing key, so the block and KeyError get it as given
+    def fetch_values(*keys, &block)
+      keys.map { |key| key?(key) ? self[key] : raw_fetch(key, &block) }
+    end
+
     def has_key?(key)
       raw_key?(key) || @downcased.has_key?(key.to_s.downcase)
     end
