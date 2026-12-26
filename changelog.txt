@@ -3,6 +3,7 @@ Unreleased
 
 - drop :request_block and any Transfer-Encoding header when RedirectFollower turns a request into a GET on a 301, 302 or 303 redirect. Before, the followed GET kept :request_block, so excon sent Transfer-Encoding: chunked and called :request_block again (raising NoMethodError wrapped in Excon::Error::Socket if it returned nil after the first request)
 - open a new connection when the server closed a :persistent one since the last request, or when it has unread data. Before, a request on a closed connection failed unless it was retried, and unread data was read as the response to the next request. A close or data that arrives after the check isn't detected
+- match IPv6 addresses without brackets in no_proxy, e.g. ::1 or fc00::/7. Before, no_proxy=::1 was read as the host name 1, so requests to [::1] were sent through the proxy, and requests to any IPv4 address ending in .1 were not
 
 v1.25.0 2026-12-26
 ==================
@@ -18,7 +19,6 @@ v1.25.0 2026-12-26
 - don't retry an :idempotent request whose response can't be decoded, i.e. a corrupt gzip or deflate body, a body over :decompression_limit, or a malformed header. Before, the same response was usually requested :retry_limit times before the error was raised. The error is still an Excon::Error::Socket, and a gzip body that ends early is still retried, as the connection may have been dropped
 - raise EOFError, wrapped in Excon::Error::Socket, when the connection closes partway through a line of a response with nonblock: false, as with nonblock: true. Before, a header cut off this way could be reported as malformed
 - open a new connection after a response whose Connection header lists close with other options, e.g. "close, X-Foo" or a repeated Connection header. Before, a :persistent connection was used again after the server closed it, so the next request failed
-- match IPv6 addresses without brackets in no_proxy, e.g. ::1 or fc00::/7. Before, no_proxy=::1 was read as the host name 1, so requests to [::1] were sent through the proxy, and requests to any IPv4 address ending in .1 were not
 
 v1.24.0 2026-12-23
 ==================
