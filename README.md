@@ -161,7 +161,7 @@ connection = Excon.new('https://...')
 
 You can modify timeouts and define whether and how many (blocking) retries Excon should attempt if errors occur.
 
-Excon only retries requests marked `:idempotent`. Otherwise `:retry_limit`, `:retry_interval` and `:retry_errors` have no effect, whether they are set on the request, the connection or `Excon.defaults`. A response that can't be decoded, such as a corrupt gzip body or one over `:decompression_limit`, is not retried. A gzip body that ends early is, as the connection may have been dropped.
+Excon only retries requests marked `:idempotent`. Otherwise `:retry_limit`, `:retry_interval` and `:retry_errors` have no effect, whether they are set on the request, the connection or `Excon.defaults`. A response that can't be decoded, such as a corrupt gzip body or one over `:decompression_limit`, is not retried. A gzip or deflate body that ends early is, as the connection may have been dropped.
 
 ```ruby
 # this request can be repeated safely, so retry on errors up to 4 times
