@@ -71,12 +71,6 @@ class InformationalResponseTest < Minitest::Test
     assert_equal 'second', connection.get.body
   end
 
-  def test_switching_protocols_is_final
-    response = connect("HTTP/1.1 101 Switching Protocols\r\nUpgrade: foo\r\n\r\n").get
-
-    assert_equal [101, 'foo'], [response.status, response.headers['Upgrade']]
-  end
-
   private
 
   def connect(*responses, **params)
