@@ -139,7 +139,7 @@ module Excon
     end
 
     # push an additional stub onto the list to check for mock requests
-    # @param request_params [Hash<Symbol, >] request params to match against, omitted params match all
+    # @param request_params [Hash<Symbol, >] request params to match against, params omitted from a stub match anything
     # @param response_params [Hash<Symbol, >] response params to return or block to call with matched params
     def stub(request_params = {}, response_params = nil, &block)
       # copy, so later changes to the caller's hash (e.g. stub_for adding
@@ -188,7 +188,7 @@ module Excon
     end
 
     # get a stub matching params or nil
-    # @param request_params [Hash<Symbol, >] request params to match against, omitted params match all
+    # @param request_params [Hash<Symbol, >] request params to match against, params omitted from a stub match anything
     # @return [Array] the matching stub from Excon.stubs, a [request_params, response_params] pair
     def stub_for(request_params={})
       if (method = request_params.delete(:method))
@@ -249,7 +249,7 @@ module Excon
     end
 
     # remove most recently added stub matching request_params or nil if none match
-    # @param request_params [Hash<Symbol, >] request params to match against, omitted params match all
+    # @param request_params [Hash<Symbol, >] request params to match against, params omitted from a stub match anything
     # @return [Hash<Symbol, >] response params from deleted stub
     def unstub(request_params = {})
       return unless (stub = stub_for(request_params))
