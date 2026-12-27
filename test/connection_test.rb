@@ -105,6 +105,22 @@ class ConnectionTest < Minitest::Test
                  connection.data[:headers].select { |key, _| key.casecmp?('Proxy-Authorization') })
   end
 
+  def test_proxy_keeps_caller_proxy_connection_in_any_letter_case
+    headers = { 'proxy-connection' => 'close' }
+    connection = Excon.new('http://foo.com/', proxy: 'http://proxy.com', headers: headers)
+
+    assert_equal({ 'proxy-connection' => 'close' }, connection.data[:headers])
+    assert_equal({ 'proxy-connection' => 'close' }, headers)
+  end
+
+  def test_proxy_credentials_leave_caller_headers_alone
+    headers = { 'proxy-authorization' => 'old' }.freeze
+    connection = Excon.new('http://foo.com/', proxy: 'http://user:pass@proxy.com', headers: headers)
+
+    assert_equal 'Basic dXNlcjpwYXNz', connection.data[:headers]['Proxy-Authorization']
+    assert_equal 'old', headers['proxy-authorization']
+  end
+
   private
 
   def connection_with_credentials(url)

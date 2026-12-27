@@ -80,6 +80,13 @@ class RequestFramingTest < Minitest::Test
     body
   end
 
+  def closed_pipe(content)
+    reader, writer = IO.pipe
+    writer.write(content)
+    writer.close
+    reader
+  end
+
   def test_caller_content_length_shorter_than_body_is_replaced
     Excon.post(@url, path: '/hook', headers: { 'Content-Length' => '0' }, body: BODY)
 
@@ -129,6 +136,40 @@ class RequestFramingTest < Minitest::Test
       Excon.post(@url, path: '/hook', headers: { 'Transfer-Encoding' => 'gzip, chunked' }, request_block: -> { chunks.shift })
     end
     assert_empty parsed(0)
+  end
+
+  def test_request_block_rejects_an_unsupported_coding_before_another_spelling
+    headers = { 'transfer-encoding' => 'gzip', 'Transfer-Encoding' => 'chunked' }
+    assert_raises(Excon::Error::InvalidHeaderValue) do
+      Excon.post(@url, headers: headers, request_block: -> { '' })
+    end
+    assert_empty parsed(0)
+  end
+
+  def test_middleware_can_replace_headers_with_a_plain_hash
+    middleware = Class.new(Excon::Middleware::Base) do
+      def request_call(datum)
+        datum[:headers] = { 'content-length' => '0' }
+        super
+      end
+    end
+    Excon.post(@url, middlewares: Excon.defaults[:middlewares] + [middleware], body: 'hello')
+
+    assert_equal ['Content-Length: 5'], parsed.first.framing
+  end
+
+  def test_replaced_connection_headers_with_conflicting_content_lengths_raise
+    connection = Excon.new(@url)
+    connection.data[:headers] = { 'Content-Length' => '5', 'content-length' => '3' }
+    reader = closed_pipe('hello')
+
+    assert_raises(Excon::Error::InvalidHeaderValue) do
+      connection.post(path: '/hook', body: reader)
+    end
+    assert_empty parsed(0)
+  ensure
+    reader&.close
+    connection&.reset
   end
 
   def test_request_block_drops_caller_content_length

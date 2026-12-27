@@ -29,6 +29,17 @@ module MockTestHelpers
   def request_with_empty_response_block(**request_params)
     connection.request(**request_params, response_block: ->(_, _, _) {})
   end
+
+  # Answers any request and returns the headers its params carried.
+  def request_headers_sent
+    headers = nil
+    Excon.stub({}) do |params|
+      headers = params[:headers]
+      {}
+    end
+    yield
+    headers
+  end
 end
 
 class MockStubTest < Minitest::Test
@@ -54,6 +65,14 @@ class MockStubTest < Minitest::Test
       connection.request(method: :get, headers: { 'authorization' => 'Bearer secret' })
     end
     refute_includes error.message, 'secret'
+  end
+
+  def test_stub_matches_a_header_name_in_any_letter_case
+    Excon.stub({ headers: { 'X-Test' => 'yes' } }, { status: 200 })
+
+    response = connection.request(method: :get, path: '/', headers: { 'x-test' => 'yes' })
+
+    assert_equal 200, response.status
   end
 
   def test_request_not_matching_stub_raises
@@ -262,6 +281,80 @@ class MockBlockStubTest < Minitest::Test
     assert_equal 'test', response.body
     assert_equal({}, response.headers)
     assert_equal 200, response.status
+  end
+
+  def test_block_receives_a_symbol_host_first
+    Excon.stub({}) do |params|
+      headers = params[:headers]
+      assert_kind_of Hash, headers
+      assert_equal :Host, headers.keys.first
+      assert_equal 'example.org', headers['host']
+      {}
+    end
+    connection.get(headers: { Host: 'example.org' }.freeze)
+  end
+
+  def test_request_overrides_defaults_and_keeps_one_spelling
+    Excon.stub({}) do |params|
+      headers = params[:headers]
+      assert_equal 'last', headers['X-NAME']
+      assert_equal({ 'Host' => 'foo.com', 'x-name' => 'last', 'Accept-Encoding' => 'deflate, gzip' }, headers)
+      {}
+    end
+    client = Excon.new('http://foo.com/', mock: true, headers: { 'X-NAME' => 'default' })
+    client.get(headers: { 'x-name' => 'first', 'X-Name' => 'last' }.freeze)
+    assert_equal 'default', client.data[:headers]['X-NAME']
+  end
+
+  def test_connection_header_edits_after_initialize_are_sent_without_a_proxy
+    headers = { 'Authorization' => 'old' }
+    client = Excon.new('http://foo.com/', mock: true, headers: headers)
+    headers['Authorization'] = 'new'
+
+    sent = request_headers_sent { client.get }
+
+    assert_equal 'new', sent['Authorization']
+  end
+
+  def test_connection_headers_added_after_initialize_are_sent_without_a_proxy
+    headers = {}
+    client = Excon.new('http://foo.com/', mock: true, headers: headers)
+    headers['X-Token'] = 'new'
+
+    sent = request_headers_sent { client.get }
+
+    assert_equal 'new', sent['X-Token']
+  end
+
+  def test_connection_header_edits_after_initialize_are_not_sent_behind_an_http_proxy
+    headers = { 'Authorization' => 'old' }
+    client = Excon.new('http://foo.com/', proxy: 'http://proxy.com', mock: true, headers: headers)
+    headers['Authorization'] = 'new'
+
+    sent = request_headers_sent { client.get }
+
+    assert_equal 'old', sent['Authorization']
+  end
+
+  def test_connection_headers_added_after_initialize_are_not_sent_behind_an_http_proxy
+    headers = {}
+    client = Excon.new('http://foo.com/', proxy: 'http://proxy.com', mock: true, headers: headers)
+    headers['X-Token'] = 'new'
+
+    sent = request_headers_sent { client.get }
+
+    assert_nil sent['X-Token']
+  end
+
+  def test_replaced_connection_headers_keep_a_host_spelling
+    client = Excon.new('http://foo.com/', mock: true)
+    client.data[:headers] = { 'host' => 'example.org' }
+
+    sent = request_headers_sent { client.get }
+
+    assert_equal 'host', sent.keys.first
+    assert_equal 'example.org', sent['host']
+    refute_includes sent.keys, 'Host'
   end
 
   def test_block_receives_request_params

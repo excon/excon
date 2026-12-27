@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- match request headers in any letter case, including a Symbol Host and a caller proxy-connection. Middleware now receives an Excon::Headers, a header given in two spellings is sent once with its last value, and stubs match header names in any letter case. With :request_block, Transfer-Encoding given in two spellings in one headers hash now raises Excon::Error::InvalidHeaderValue
+- without a proxy, edits to the headers hash after Excon.new are still sent. For an http:// request through a proxy excon copies that hash before adding proxy headers, so later edits are not sent
 - keep one entry per name in Excon::Headers. Assigning the same name in another letter case now replaces the value under the first spelling and in its original position, so keys, each and to_h agree with lookups. #merge and #merge! now accept several hashes and a block, as Hash does
 - stop reading after the headers of a 101 Switching Protocols response and close the connection instead of reusing it. Before, excon tried to read a body until EOF (timing out when the server kept the connection open, or consuming post-upgrade bytes as the HTTP body)
 - rewind :request_block before RedirectFollower sends it again, as on a 307 or 308 redirect. A block that can't be rewound is not sent again: excon warns and returns the redirect response. Before, the spent block was called again, so the body was sent empty (or raised Excon::Error::Socket if the block returned nil). A block that restarts by itself needs a #rewind method now to be followed
