@@ -22,7 +22,17 @@ module Excon
     alias_method :raw_values_at, :values_at
 
     def self.[](*args)
-      new.merge!(Hash[*args])
+      # Hash[*args] would discard earlier writes to an exact key before
+      # we could resolve them against writes in another letter case.
+      if args.size.even?
+        pairs = args.each_slice(2)
+      else
+        hash = Hash[*args] # also validates an array of pairs
+        return new.update(hash) unless args.first.is_a?(Array)
+
+        pairs = args.first
+      end
+      pairs.each_with_object(new) { |(key, value), headers| headers[key] = value }
     end
 
     def initialize
@@ -40,8 +50,11 @@ module Excon
     end
 
     def []=(key, value)
+      name = key.to_s.downcase
+      # Keep the first spelling and position, as for a repeated response header.
+      key = each_key.find { |stored| stored.to_s.downcase == name } || key if @downcased.key?(name) && !raw_key?(key)
       raw_writer(key, value)
-      @downcased[key.to_s.downcase] = value
+      @downcased[name] = value
     end
     alias_method :store, :[]=
 
@@ -87,7 +100,7 @@ module Excon
       reject { |key, _| downcased_keys.include?(key.to_s.downcase) }
     end
 
-    # Returns every spelling of each key, in the order the keys were given
+    # Keep the stored spelling, in the order the keys were given
     def slice(*keys)
       keys.each_with_object({}) do |key, result|
         downcased_key = key.to_s.downcase
@@ -95,15 +108,8 @@ module Excon
       end
     end
 
-    def merge(other_hash)
-      self.dup.merge!(other_hash)
-    end
-
-    def merge!(other_hash)
-      other_hash.each do |key, value|
-        self[key] = value
-      end
-      raw_merge!(other_hash)
+    def merge(...)
+      dup.update(...)
     end
 
     def rehash
@@ -164,8 +170,15 @@ module Excon
       rebuild_downcased
     end
 
-    def transform_keys!(*args, &block)
-      super
+    def transform_keys!(mapping = SENTINEL)
+      return super() if mapping.equal?(SENTINEL) && !block_given?
+
+      mapping = mapping.to_hash
+      names = {}
+      super() do |key|
+        renamed = mapping.fetch(key) { block_given? ? yield(key) : key }
+        names[renamed.to_s.downcase] ||= renamed
+      end
     ensure
       rebuild_downcased
     end
@@ -186,6 +199,8 @@ module Excon
       self
     end
 
+    alias merge! update
+
     private
 
     # Callers rebuild in an ensure, as a block can change some entries and then
@@ -195,6 +210,14 @@ module Excon
       each_pair do |key, value|
         @downcased[key.to_s.downcase] = value
       end
+
+      # Hash#replace and #transform_keys! can introduce duplicates without
+      # calling []=. Replay those entries in order so the last value wins.
+      return if size == @downcased.size
+
+      entries = to_a
+      clear
+      entries.each { |key, value| self[key] = value }
     end
   end
 end
