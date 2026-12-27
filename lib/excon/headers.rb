@@ -65,11 +65,35 @@ module Excon
       end
     end
 
+    # raw_fetch handles a missing key, so the block and KeyError get it as given
+    def fetch_values(*keys, &block)
+      keys.map { |key| key?(key) ? self[key] : raw_fetch(key, &block) }
+    end
+
     def has_key?(key)
       raw_key?(key) || @downcased.has_key?(key.to_s.downcase)
     end
+    alias_method :include?, :has_key?
     alias_method :key?, :has_key?
     alias_method :member?, :has_key?
+
+    # Hash#dig reads the stored keys directly, without calling #[]
+    def dig(key, *rest)
+      @downcased.dig(key.to_s.downcase, *rest)
+    end
+
+    def except(*keys)
+      downcased_keys = keys.map { |key| key.to_s.downcase }
+      reject { |key, _| downcased_keys.include?(key.to_s.downcase) }
+    end
+
+    # Returns every spelling of each key, in the order the keys were given
+    def slice(*keys)
+      keys.each_with_object({}) do |key, result|
+        downcased_key = key.to_s.downcase
+        each_pair { |k, v| result[k] = v if k.to_s.downcase == downcased_key }
+      end
+    end
 
     def merge(other_hash)
       self.dup.merge!(other_hash)

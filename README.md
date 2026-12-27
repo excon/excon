@@ -160,7 +160,7 @@ connection = Excon.new('https://...', :ssl_ca_file => '/path/to/ca.pem')
 
 You can modify timeouts and define whether and how many (blocking) retries Excon should attempt if errors occur.
 
-Excon only retries requests marked `:idempotent`. Otherwise `:retry_limit`, `:retry_interval` and `:retry_errors` have no effect, whether they are set on the request, the connection or `Excon.defaults`. A response that can't be decoded, such as a corrupt gzip body or one over `:decompression_limit`, is not retried. A gzip body that ends early is, as the connection may have been dropped.
+Excon only retries requests marked `:idempotent`. Otherwise `:retry_limit`, `:retry_interval` and `:retry_errors` have no effect, whether they are set on the request, the connection or `Excon.defaults`. A response that can't be decoded, such as a corrupt gzip body or one over `:decompression_limit`, is not retried. A gzip or deflate body that ends early is, as the connection may have been dropped.
 
 ```ruby
 # this request can be repeated safely, so on errors try up to 4 times in total
@@ -248,6 +248,12 @@ file.close
 ```
 
 Iterating in this way allows you to have more granular control over writes and to write things where you can not calculate the overall length up front.
+
+A block is read to its end by the request, so it has to implement `rewind` to be sent a second time: when `:idempotent` retries the request, or when `Excon::Middleware::RedirectFollower` follows a redirect that sends the body again (such as a 307 or 308). Without `rewind`, excon does not retry, or returns the redirect response. It only warns if `$VERBOSE` or `EXCON_DEBUG` is set, so check the response status or pass `:expects` to notice an unfollowed redirect. A lambda can be given one:
+
+```ruby
+chunker.define_singleton_method(:rewind) { file.rewind }
+```
 
 ## Pipelining Requests
 

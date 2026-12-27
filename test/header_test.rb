@@ -199,6 +199,55 @@ class HeaderTest < Minitest::Test
     assert_equal 'another', @headers['another-fixture']
   end
 
+  def test_include_is_case_insensitive
+    assert_includes @headers, 'exact-case'
+    refute_includes @headers, 'missing-header'
+  end
+
+  def test_dig_is_case_insensitive
+    @headers['Nested'] = { 'a' => ['b'] }
+
+    assert_equal 'expected', @headers.dig('exact-case')
+    assert_equal 'b', @headers.dig('nested', 'a', 0)
+    assert_nil @headers.dig('missing-header', 'a')
+  end
+
+  def test_dig_into_a_string_raises_type_error
+    assert_raises(TypeError) { @headers.dig('exact-case', 'a') }
+  end
+
+  def test_fetch_values_is_case_insensitive
+    assert_equal %w[another expected], @headers.fetch_values('another-fixture', 'exact-case')
+  end
+
+  def test_fetch_values_missing_key_raises_key_error
+    error = assert_raises(KeyError) { @headers.fetch_values('exact-case', 'Missing-Header') }
+    assert_equal 'Missing-Header', error.key
+  end
+
+  def test_fetch_values_missing_key_calls_block
+    values = @headers.fetch_values('exact-case', 'Missing-Header') { |key| "called with #{key}" }
+    assert_equal ['expected', 'called with Missing-Header'], values
+  end
+
+  def test_slice_is_case_insensitive
+    assert_equal({ 'Exact-Case' => 'expected' }, @headers.slice('exact-case', 'missing-header'))
+  end
+
+  def test_slice_keeps_the_requested_order
+    assert_equal %w[Another-Fixture Exact-Case], @headers.slice('another-fixture', 'exact-case').keys
+  end
+
+  def test_slice_returns_every_spelling
+    @headers['exact-case'] = 'other'
+
+    assert_equal({ 'Exact-Case' => 'expected', 'exact-case' => 'other' }, @headers.slice('EXACT-CASE'))
+  end
+
+  def test_except_is_case_insensitive
+    assert_equal({ 'Another-Fixture' => 'another' }, @headers.except('exact-case', 'missing-header'))
+  end
+
   def test_bracket_constructor_builds_case_insensitive_lookups
     headers = Excon::Headers['Exact-Case', 'expected', 'Another-Fixture', 'another']
     assert_equal 'expected', headers['exact-case']

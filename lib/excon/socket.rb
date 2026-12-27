@@ -134,6 +134,20 @@ module Excon
       unpacked_sockaddr[0]
     end
 
+    # Whether the socket can be used for another request, once the responses to
+    # the earlier ones were read. It can't if there is anything left to read, as
+    # that would be taken for the next response, or if the server closed it.
+    # This doesn't wait, so it can't see data that is still on its way. It may
+    # read a byte, so a socket that isn't reusable has to be closed.
+    def reusable?
+      return false if readable_bytes.positive?
+
+      # a Symbol (:wait_readable) means open with nothing to read, nil means EOF
+      @socket.read_nonblock(1, exception: false).is_a?(Symbol)
+    rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+      false
+    end
+
     private
 
     def connect
@@ -401,11 +415,24 @@ module Excon
       ready = case type
               when :connect_read, :read
                 io.wait_readable(timeout)
-              when :connect_write, :write
+              when :connect_write
+                wait_for_connect(io, timeout)
+              when :write
                 io.wait_writable(timeout)
               end
 
       ready || raise(Excon::Errors::Timeout.new, "#{timeout_kind} timeout reached")
+    end
+
+    # On JRuby, IO#wait_writable clears SO_ERROR, which #connect reads to find
+    # out why a connect failed. IO.select leaves it set, but doesn't go through
+    # a fiber scheduler's io_wait hook, so it's only used without a scheduler.
+    def wait_for_connect(io, timeout)
+      if RUBY_ENGINE == 'jruby' && Fiber.current_scheduler.nil?
+        IO.select(nil, [io], nil, timeout)
+      else
+        io.wait_writable(timeout)
+      end
     end
 
     def unpacked_sockaddr

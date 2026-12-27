@@ -35,3 +35,28 @@ class EscapePathTest < Minitest::Test
     assert_equal 200, response.status
   end
 end
+
+class EscapePathMockTest < Minitest::Test
+  def teardown
+    Excon.unstub(host: 'example.com')
+  end
+
+  # the path after EscapePath has run
+  def escaped_path(path)
+    middlewares = [Excon::Middleware::EscapePath] + Excon.defaults[:middlewares]
+    Excon.stub({ host: 'example.com' }) { |request| { body: request.fetch(:path) } }
+    Excon.new('http://example.com', mock: true, middlewares: middlewares).get(path: path).body
+  end
+
+  def test_preserves_percent_encoded_slash_in_path_segment
+    assert_equal '/objects/folder%2Ffile.txt', escaped_path('/objects/folder%2Ffile.txt')
+  end
+
+  def test_encodes_percent_that_does_not_start_an_escape
+    assert_equal '/100%25/a%25zz', escaped_path('/100%/a%zz')
+  end
+
+  def test_encodes_raw_characters_next_to_existing_escapes
+    assert_equal '/my%20folder%2Ffile.txt', escaped_path('/my folder%2Ffile.txt')
+  end
+end

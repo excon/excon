@@ -37,6 +37,12 @@ class InProcessServer
     def run(app, **options)
       options = { Logger: WEBrick::Log.new(Thread.current[:server_log]), AccessLog: [] }.merge(options)
       super(app, **options) do |server|
+        # WEBrick waits for a request on the raw socket. With TLS 1.3, JRuby can
+        # read the request into the TLS buffer during the handshake, so that
+        # wait never sees it and the client times out.
+        if RUBY_ENGINE == 'jruby' && server.config[:SSLEnable]
+          server.ssl_context.max_version = OpenSSL::SSL::TLS1_2_VERSION
+        end
         yield server if block_given?
         Thread.current[:server_started] = true
         Thread.current[:server_queue] << server
@@ -92,7 +98,12 @@ class InProcessServer
   end
 
   def stop_webrick
-    @server.shutdown if @server.is_a?(WEBrick::GenericServer)
+    begin
+      @server.shutdown if @server.is_a?(WEBrick::GenericServer)
+    rescue Errno::EPIPE
+      # the server thread saw the shutdown and closed its pipe before
+      # shutdown wrote to it, so it is already stopping
+    end
     @thread.kill unless @thread.nil? || @thread.join(5)
     dump_errors
   end
