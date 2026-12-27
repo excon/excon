@@ -340,7 +340,8 @@ module Excon
       unless datum[:pipeline]
         datum = response(datum)
 
-        if datum[:unread_body] || !datum[:persistent] || connection_close?(datum[:response][:headers])
+        if datum[:unread_body] || !datum[:persistent] || datum[:response][:status] == 101 ||
+           connection_close?(datum[:response][:headers])
           reset
         end
 
@@ -386,16 +387,22 @@ module Excon
       responses = datums.each_with_index.map do |datum, index|
         datum = response(datum)
         unread_body = datum[:unread_body]
-        if unread_body && index < datums.length - 1
-          raise Excon::Error::Socket.new(
-            "can't read the pipelined responses after the #{datum[:response][:status]} response " \
-            "for path #{datum[:path].inspect}, as it may have a body"
-          )
+        if index < datums.length - 1
+          if unread_body
+            raise Excon::Error::Socket,
+                  "can't read the pipelined responses after the #{datum[:response][:status]} response " \
+                  "for path #{datum[:path].inspect}, as it may have a body"
+          elsif datum[:response][:status] == 101
+            raise Excon::Error::Socket,
+                  "can't read the pipelined responses after the 101 response " \
+                  "for path #{datum[:path].inspect}, as the connection switched protocols"
+          end
         end
         Excon::Response.new(datum[:response])
       end
 
-      if unread_body || !@data[:persistent] || connection_close?(responses.last[:headers])
+      if unread_body || !@data[:persistent] || responses.last.status == 101 ||
+         connection_close?(responses.last[:headers])
         reset
       end
 

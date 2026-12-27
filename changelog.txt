@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- stop reading after the headers of a 101 Switching Protocols response and close the connection instead of reusing it. Before, excon tried to read a body until EOF (timing out when the server kept the connection open, or consuming post-upgrade bytes as the HTTP body)
 - rewind :request_block before RedirectFollower sends it again, as on a 307 or 308 redirect. A block that can't be rewound is not sent again: excon warns and returns the redirect response. Before, the spent block was called again, so the body was sent empty (or raised Excon::Error::Socket if the block returned nil). A block that restarts by itself needs a #rewind method now to be followed
 - decompress every member of a gzip response, not just the first, and apply :decompression_limit to the combined body
 - preserve existing percent escapes in EscapePath. Before, an encoded slash such as %2F became a path separator.

@@ -31,7 +31,7 @@ module Excon
 
   HTTPS = 'https'
 
-  NO_ENTITY = [204, 205, 304].freeze
+  NO_ENTITY = [101, 204, 205, 304].freeze
 
   REDACTED = 'REDACTED'
 
