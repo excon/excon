@@ -238,10 +238,61 @@ class HeaderTest < Minitest::Test
     assert_equal %w[Another-Fixture Exact-Case], @headers.slice('another-fixture', 'exact-case').keys
   end
 
-  def test_slice_returns_every_spelling
+  def test_assignment_keeps_the_first_spelling_and_position
     @headers['exact-case'] = 'other'
+    @headers['Exact-Case'] = 'last'
 
-    assert_equal({ 'Exact-Case' => 'expected', 'exact-case' => 'other' }, @headers.slice('EXACT-CASE'))
+    assert_equal %w[Exact-Case Another-Fixture], @headers.keys
+    assert_equal({ 'Exact-Case' => 'last' }, @headers.slice('EXACT-CASE'))
+    assert_equal 'last', @headers['exact-case']
+  end
+
+  def test_store_matches_a_symbol_even_when_the_value_is_nil
+    headers = Excon::Headers[Host: nil]
+    headers.store('host', 'example.org')
+
+    assert_equal({ Host: 'example.org' }, headers.to_h)
+    assert_equal 'example.org', headers.delete('HOST')
+    assert_empty headers
+  end
+
+  def test_merge_combines_different_spellings_in_order
+    merged = @headers.merge('exact-case' => 'second', 'EXACT-CASE' => 'third') do |_key, old, new_value|
+      [old, new_value].join(', ')
+    end
+
+    assert_equal 'expected, second, third', merged.fetch('Exact-Case')
+    assert_equal @headers.keys, merged.keys
+    assert_equal 'expected', @headers['exact-case']
+  end
+
+  def test_merge_bang_and_update_do_not_add_another_spelling
+    assert_same @headers, @headers.merge!('exact-case' => 'second')
+    assert_same @headers, @headers.update('EXACT-CASE' => 'third')
+    assert_equal %w[Exact-Case Another-Fixture], @headers.keys
+    assert_equal 'third', @headers['exact-case']
+  end
+
+  def test_replace_collapses_different_spellings
+    @headers.replace('New' => 'first', 'Other' => 'other', 'new' => 'last')
+
+    assert_equal %w[New Other], @headers.keys
+    assert_equal %w[last other], @headers.values_at('NEW', 'other')
+  end
+
+  def test_transform_keys_bang_collapses_different_spellings_in_order
+    @headers['Third'] = 'last'
+    @headers.transform_keys!('Another-Fixture' => 'exact-case', 'Third' => 'Exact-Case')
+
+    assert_equal({ 'Exact-Case' => 'last' }, @headers.to_h)
+    assert_equal 'last', @headers['EXACT-CASE']
+  end
+
+  def test_bracket_constructor_applies_repeated_keys_in_order
+    pairs = [['Aa', 1], ['aa', 2], ['Aa', 3]]
+
+    assert_equal({ 'Aa' => 3 }, Excon::Headers[pairs])
+    assert_equal({ 'Aa' => 3 }, Excon::Headers[*pairs.flatten])
   end
 
   def test_except_is_case_insensitive
