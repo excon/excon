@@ -52,7 +52,7 @@ module Excon
     def []=(key, value)
       name = key.to_s.downcase
       # Keep the first spelling and position, as for a repeated response header.
-      key = each_key.find { |stored| stored.to_s.downcase == name } if @downcased.key?(name) && !raw_key?(key)
+      key = each_key.find { |stored| stored.to_s.downcase == name } || key if @downcased.key?(name) && !raw_key?(key)
       raw_writer(key, value)
       @downcased[name] = value
     end

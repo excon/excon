@@ -247,6 +247,14 @@ class HeaderTest < Minitest::Test
     assert_equal 'last', @headers['exact-case']
   end
 
+  # raw_delete skips the downcased copy, so the name is known but not stored
+  def test_assignment_after_raw_delete_uses_the_given_key
+    @headers.raw_delete('Exact-Case')
+    @headers['exact-case'] = 'new'
+
+    assert_equal({ 'Another-Fixture' => 'another', 'exact-case' => 'new' }, @headers.to_h)
+  end
+
   def test_store_matches_a_symbol_even_when_the_value_is_nil
     headers = Excon::Headers[Host: nil]
     headers.store('host', 'example.org')
