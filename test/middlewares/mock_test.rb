@@ -83,6 +83,20 @@ class MockStubTest < Minitest::Test
     end
   end
 
+  def test_request_without_query_does_not_match_regexp_query
+    Excon.stub({ query: /page=\d+/ }, {})
+
+    assert_raises(Excon::Errors::StubNotFound) { connection.request(method: :get) }
+  end
+
+  def test_request_without_query_matches_regexp_query_that_allows_an_empty_one
+    Excon.stub({ query: /\A(page=\d+)?\z/ }, { body: 'body' })
+
+    assert_equal 'body', connection.request(method: :get).body
+    assert_equal 'body', connection.request(method: :get, query: { page: 2 }).body
+    assert_raises(Excon::Errors::StubNotFound) { connection.request(method: :get, query: 'a=1') }
+  end
+
   def test_stub_returns_response_params
     Excon.stub({ method: :get }, { body: 'body', status: 200 })
 
@@ -357,6 +371,13 @@ class MockBlockStubTest < Minitest::Test
     refute_includes sent.keys, 'Host'
   end
 
+  def test_block_receives_regexp_captures_from_query
+    Excon.stub({ query: /page=(\d+)/ }) { |params| { body: params[:captures][:query].first } }
+
+    assert_equal '2', connection.request(method: :get, query: { page: 2 }).body
+    assert_equal '3', connection.request(method: :get, query: 'page=3').body
+  end
+
   def test_block_receives_request_params
     stub_echo
 
@@ -404,6 +425,13 @@ class MockStubRegistryTest < Minitest::Test
     Excon.stub(request_params, {})
 
     assert_equal [{ path: %r{/path} }, {}], Excon.unstub(request_params)
+  end
+
+  def test_unstub_matches_regexp_query_by_equality
+    Excon.stub({ query: /a=1/ }, {})
+
+    assert_nil Excon.unstub({ query: /b=2/ })
+    assert_equal [{ query: /a=1/ }, {}], Excon.unstub({ query: /a=1/ })
   end
 
   # stub_for adds :captures to the params it's given; Excon.stub keeps a copy,
