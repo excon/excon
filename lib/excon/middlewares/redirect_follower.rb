@@ -38,10 +38,7 @@ module Excon
       end
 
       def get_header(datum, header)
-        _, header_value = datum[:response][:headers].detect do |key, _|
-          key.casecmp?(header)
-        end
-        header_value
+        Utils.response_headers(datum[:response][:headers])[header]
       end
 
       def response_call(datum)

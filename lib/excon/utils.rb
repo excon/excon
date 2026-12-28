@@ -51,6 +51,12 @@ module Excon
       end
     end
 
+    def response_headers(headers)
+      return headers if headers.is_a?(Headers)
+
+      Headers.new.update(headers || {})
+    end
+
     # Redact sensitive info from provided data
     def redact(datum)
       datum = datum.dup

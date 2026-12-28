@@ -75,6 +75,21 @@ class MockStubTest < Minitest::Test
     assert_equal 200, response.status
   end
 
+  def test_middleware_reads_a_stubbed_header_in_any_letter_case
+    content_type = nil
+    reader = Class.new(Excon::Middleware::Base) do
+      define_method :response_call do |datum|
+        content_type = datum[:response][:headers]['content-type']
+        super(datum)
+      end
+    end
+    Excon.stub({}, { headers: { 'Content-Type' => 'text/plain' } })
+
+    connection.request(method: :get, middlewares: [reader] + Excon.defaults[:middlewares])
+
+    assert_equal 'text/plain', content_type
+  end
+
   def test_request_not_matching_stub_raises
     Excon.stub({ method: :post }, { body: 'body' })
 
