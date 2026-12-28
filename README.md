@@ -372,6 +372,8 @@ The above code will stub this:
 Excon.get('https://example.com/examples/123', mock: true)
 ```
 
+A `Regexp` for `:query` is matched against the query string. If the request gives `:query` as a hash, that string has its keys sorted and its keys and values escaped, e.g. `a=1&b=x+y` for `{ :b => 'x y', :a => 1 }`. A request without a query is matched as an empty string.
+
 You can add whatever stubs you might like this way and they will be checked against starting with the most recently added, so add general stubs before specific ones. If none of them match then excon will raise an `Excon::Errors::StubNotFound` error to let you know.
 
 If you want to allow unstubbed requests without raising `StubNotFound`, set the `allow_unstubbed_requests` option either globally or per request.
