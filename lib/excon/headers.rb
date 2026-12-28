@@ -2,7 +2,7 @@
 module Excon
   class Headers < Hash
 
-    SENTINEL = {}
+    SENTINEL = {}.freeze # frozen so that other Ractors can read it
 
     alias_method :raw_writer, :[]=
     alias_method :raw_reader, :[]
@@ -70,12 +70,19 @@ module Excon
       @downcased.delete(downcased_key, &proc)
     end
 
-    def fetch(key, default = nil, &proc)
-      if proc
-        @downcased.fetch(key.to_s.downcase, &proc)
-      else
-        @downcased.fetch(key.to_s.downcase, default)
-      end
+    def fetch(key, default = SENTINEL, &block)
+      downcased_key = key.to_s.downcase
+      return @downcased[downcased_key] if @downcased.has_key?(downcased_key)
+
+      # raw_fetch handles a missing key, so the block gets it as given
+      return raw_fetch(key, &block) if block
+      return default unless default.equal?(SENTINEL)
+
+      Excon.display_warning(
+        "Excon::Headers#fetch returned nil for the missing header #{key.inspect}, " \
+        'a future major version will raise KeyError. Use fetch(key, nil) or [] to keep getting nil.'
+      )
+      nil
     end
 
     # raw_fetch handles a missing key, so the block and KeyError get it as given
