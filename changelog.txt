@@ -1,7 +1,7 @@
 Unreleased
 ==========
 
-- match request headers in any letter case, including a Symbol Host and a caller proxy-connection. Middleware now receives an Excon::Headers, a header given in two spellings is sent once with its last value, and stubs match header names in any letter case. With :request_block, Transfer-Encoding given in two spellings in one headers hash now raises Excon::Error::InvalidHeaderValue
+- match request headers in any letter case, including a Symbol Host and a caller proxy-connection. Middleware now receives an Excon::Headers, a header given in two spellings is sent once with its last value, and stubs match header names in any letter case. With :request_block, Transfer-Encoding given in two spellings in one headers hash now raises Excon::Error::InvalidHeaderValue. datum[:headers].fetch now returns nil for a missing header instead of raising KeyError, as it already does for response headers. Pass a block to fetch to raise your own error
 - without a proxy, edits to the headers hash after Excon.new are still sent. For an http:// request through a proxy excon copies that hash before adding proxy headers, so later edits are not sent
 - match a Regexp :query in Excon.stub against the query string, as for other request params such as :path. A request without a query is matched as an empty string. Before, the Regexp was dropped, so the stub matched only requests without a query
 - keep one entry per name in Excon::Headers. Assigning the same name in another letter case now replaces the value under the first spelling and in its original position, so keys, each and to_h agree with lookups. #merge and #merge! now accept several hashes and a block, as Hash does

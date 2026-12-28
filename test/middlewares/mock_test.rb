@@ -461,6 +461,13 @@ class MockStubRegistryTest < Minitest::Test
     assert_equal({ method: 'GET', path: '/x' }, request_params)
   end
 
+  def test_unstub_matches_a_header_name_in_any_letter_case
+    stub = Excon.stub({ headers: { 'X-Test' => 'yes' } }, {})
+
+    assert_same stub, Excon.unstub({ headers: { 'x-test' => 'yes' } })
+    assert_empty Excon.stubs
+  end
+
   def test_unstub_without_matching_stub_returns_nil
     assert_nil Excon.unstub({})
   end

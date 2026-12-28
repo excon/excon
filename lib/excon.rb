@@ -195,6 +195,7 @@ module Excon
         request_params[:method] = method.to_s.downcase.to_sym
       end
       normalize_stub_query(request_params)
+      request_params[:headers] = Utils.request_headers(request_params[:headers]) if request_params[:headers]
       Excon.stubs.each do |entry|
         stub, = entry
         captures = { headers: {} }
