@@ -8,6 +8,7 @@ module Excon
         Content-Length
         Content-Location
         Content-Type
+        Transfer-Encoding
       ].freeze
 
       REDACTION_HEADERS = %w[
@@ -85,22 +86,14 @@ module Excon
             params.delete(:stack)
             params.delete(:user)
 
-            params[:headers] = datum[:headers].dup
+            drop = REDACTION_HEADERS
             if becomes_get
               params[:method] = :get
               params.delete(:body)
               params.delete(:request_block)
-              # The body is not sent again, so neither are the header fields describing
-              # or framing it
-              params[:headers].delete_if do |key, _|
-                CONTENT_HEADERS.any? { |header| key.to_s.casecmp?(header) } ||
-                  key.to_s.casecmp?('Transfer-Encoding')
-              end
+              drop += CONTENT_HEADERS
             end
-            # drop sensitive headers in any casing
-            params[:headers].delete_if do |key, _|
-              REDACTION_HEADERS.any? { |header| key.to_s.casecmp?(header) }
-            end
+            params[:headers] = Utils.request_headers(datum[:headers]).except(*drop)
             params.merge!(
               :scheme     => uri.scheme || datum[:scheme],
               :host       => uri.host   || datum[:host],

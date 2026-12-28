@@ -12,8 +12,8 @@ module Excon
 
       def request_call(datum)
         unless datum.key?(:response_block)
-          key = datum[:headers].keys.detect { |k| k.to_s.casecmp?('Accept-Encoding') } || 'Accept-Encoding'
-          datum[:headers][key] = 'deflate, gzip' if datum[:headers][key].to_s.empty?
+          headers = datum[:headers] = Utils.request_headers(datum[:headers])
+          headers['Accept-Encoding'] = 'deflate, gzip' if headers['Accept-Encoding'].to_s.empty?
         end
         @stack.request_call(datum)
       end

@@ -161,23 +161,20 @@ module Excon
           # with the bytes written would let the rest of the body be read as another
           # request. The headers are built in a copy, leaving datum[:headers] as the
           # caller gave them.
-          caller_lengths = []
-          headers = datum[:headers].reject do |key, value|
-            if key.to_s.casecmp?('Transfer-Encoding')
-              # excon chunks a :request_block itself, so a matching header is harmless;
-              # any other body would be sent as-is, so refuse rather than corrupt it
-              codings = [value].flatten.map { |coding| coding.to_s.strip }
-              unless datum.key?(:request_block) && codings.size == 1 && codings.first.casecmp?('chunked')
-                raise Excon::Error::InvalidHeaderValue,
-                      "Transfer-Encoding #{value.inspect} is set by excon; " \
-                      'pass :request_block to send a chunked body'
-              end
-              true
-            elsif key.to_s.casecmp?('Content-Length')
-              caller_lengths.concat([value].flatten)
-              true
+          # A middleware may have replaced the headers with a plain Hash.
+          headers = request_headers(datum[:headers])
+          caller_lengths = [headers.fetch('Content-Length', [])].flatten
+          if headers.key?('Transfer-Encoding')
+            # excon chunks a :request_block itself, so a matching header is harmless.
+            value = headers['Transfer-Encoding']
+            codings = [value].flatten.map { |coding| coding.to_s.strip }
+            unless datum.key?(:request_block) && codings.size == 1 && codings.first.casecmp?('chunked')
+              raise Excon::Error::InvalidHeaderValue,
+                    "Transfer-Encoding #{value.inspect} is set by excon; " \
+                    'pass :request_block to send a chunked body'
             end
           end
+          headers = headers.except('Content-Length', 'Transfer-Encoding')
 
           if datum.has_key?(:request_block)
             headers['Transfer-Encoding'] = 'chunked'
@@ -277,11 +274,7 @@ module Excon
         datum[:deadline] = Process.clock_gettime(Process::CLOCK_MONOTONIC) + datum[:timeout]
       end
 
-      # header names are case-insensitive, so request headers replace defaults regardless of casing
-      request_headers = datum[:headers] || {}
-      datum[:headers] = @data[:headers].reject do |key, _|
-        request_headers.keys.any? { |k| k.to_s.casecmp?(key.to_s) }
-      end.merge(request_headers)
+      datum[:headers] = merge_request_headers(params[:headers])
 
       validate_params(:request, params, datum[:middlewares])
       # If the user passed in new middleware, we want to validate that the original connection parameters
@@ -292,25 +285,17 @@ module Excon
 
       if datum[:user] || datum[:password]
         user, pass = Utils.unescape_uri(datum[:user].to_s), Utils.unescape_uri(datum[:password].to_s)
-        auth_key = datum[:headers].keys.detect { |k| k.to_s.casecmp?('Authorization') } || 'Authorization'
-        datum[:headers][auth_key] ||= "Basic #{["#{user}:#{pass}"].pack('m').delete(Excon::CR_NL)}"
+        datum[:headers]['Authorization'] ||= "Basic #{["#{user}:#{pass}"].pack('m').delete(Excon::CR_NL)}"
       end
 
-      host_key = datum[:headers].keys.detect {|k| k.casecmp?('Host') } || 'Host'
       if datum[:scheme] == UNIX
-        datum[:headers][host_key] ||= ''
+        datum[:headers]['Host'] ||= ''
       else
         if datum[:host].nil?
           raise Excon::Error::InvalidHost, "host is required for non-Unix connections; " \
                                                 "the URL may be malformed (e.g. missing \"//\" after the scheme)"
         end
-        datum[:headers][host_key] ||= datum[:host] + port_string(datum)
-      end
-
-      # RFC 7230, section 5.4, states that the Host header SHOULD be the first one # to be present.
-      # Some web servers will reject the request if it comes too late, so let's hoist it to the top.
-      if (host = datum[:headers].delete(host_key))
-        datum[:headers] = { host_key => host }.merge(datum[:headers])
+        datum[:headers]['Host'] ||= datum[:host] + port_string(datum)
       end
 
       # default to GET if no method specified
@@ -471,6 +456,16 @@ module Excon
     end
 
     private
+
+    # Keep the request's spelling when it overrides a connection default.
+    # Reserve the first position for Host (RFC 7230, section 5.4).
+    def merge_request_headers(headers)
+      overrides = request_headers(headers)
+      defaults = request_headers(@data[:headers])
+      host = overrides.key?('Host') ? overrides.slice('Host') : defaults.slice('Host')
+      host['Host'] = nil if host.empty?
+      Headers.new.update(host, defaults.reject { |key, _| overrides.key?(key) }, overrides)
+    end
 
     # True if the server closes the connection after the response with these
     # headers. Connection is a list, so "close" can come with other options.
@@ -806,13 +801,13 @@ module Excon
       end
 
       if @data.has_key?(:proxy) && @data[:scheme] == 'http'
+        @data[:headers] = request_headers(@data[:headers].to_h)
         @data[:headers]['Proxy-Connection'] ||= 'Keep-Alive'
         # https credentials happen in handshake
         if @data[:proxy].has_key?(:user) || @data[:proxy].has_key?(:password)
           user, pass = Utils.unescape_form(@data[:proxy][:user].to_s), Utils.unescape_form(@data[:proxy][:password].to_s)
           auth = ["#{user}:#{pass}"].pack('m').delete(Excon::CR_NL)
-          auth_key = @data[:headers].keys.detect { |k| k.to_s.casecmp?('Proxy-Authorization') } || 'Proxy-Authorization'
-          @data[:headers][auth_key] = "Basic #{auth}"
+          @data[:headers]['Proxy-Authorization'] = "Basic #{auth}"
         end
       end
     end

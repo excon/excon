@@ -151,11 +151,34 @@ class DecompressTest < Minitest::Test
     Marshal.load(data) # rubocop:disable Security/MarshalLoad -- from our own fixture server
   end
 
+  def middlewares_setting_plain_accept_encoding
+    middleware = Class.new(Excon::Middleware::Base) do
+      def request_call(datum)
+        datum[:headers] = { 'accept-encoding' => 'identity' }
+        super
+      end
+    end
+    middlewares = Excon.defaults[:middlewares].dup
+    middlewares.insert(middlewares.index(Excon::Middleware::Decompress), middleware)
+  end
+
   def test_adds_accept_encoding
     response = Excon.post('http://127.0.0.1:9292/echo/request', body: 'hello world')
     request = echoed_request(response.body)
 
     assert_equal 'deflate, gzip', request[:headers]['Accept-Encoding']
+  end
+
+  def test_plain_hash_accept_encoding_from_an_earlier_middleware_is_kept
+    response = Excon.post(
+      'http://127.0.0.1:9292/echo/request',
+      body: 'hello world',
+      middlewares: middlewares_setting_plain_accept_encoding
+    )
+    request = echoed_request(response.body)
+
+    assert_equal 'identity', request[:headers]['accept-encoding']
+    assert_nil request[:headers]['Accept-Encoding']
   end
 
   def test_does_not_add_accept_encoding_with_a_response_block

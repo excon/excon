@@ -36,6 +36,21 @@ module Excon
       end
     end
 
+    # Keep all framing values for request_call to validate. A later spelling
+    # must not hide a conflicting length or an unsupported transfer coding.
+    def request_headers(headers)
+      return headers if headers.is_a?(Headers)
+
+      Headers.new.update(headers || {}) do |key, previous, value|
+        case key.to_s.downcase
+        when 'content-length', 'transfer-encoding'
+          [previous, value].flatten
+        else
+          value
+        end
+      end
+    end
+
     # Redact sensitive info from provided data
     def redact(datum)
       datum = datum.dup
