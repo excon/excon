@@ -172,7 +172,7 @@ module Excon
         headers['Authorization'] ||= basic_auth if basic_auth
         request_params[:headers] = headers
       end
-      request_params[:query] = Utils.query_string(request_params)[1...] if request_params.key?(:query)
+      normalize_stub_query(request_params)
       if block_given?
         raise(ArgumentError, 'stub requires either response_params OR a block') if response_params
 
@@ -194,7 +194,7 @@ module Excon
       if (method = request_params.delete(:method))
         request_params[:method] = method.to_s.downcase.to_sym
       end
-      request_params[:query] = Utils.query_string(request_params)[1...] if request_params.key?(:query)
+      normalize_stub_query(request_params)
       Excon.stubs.each do |entry|
         stub, = entry
         captures = { headers: {} }
@@ -217,13 +217,15 @@ module Excon
         non_headers_match = (stub.keys - [:headers]).all? do |key|
           case value = stub[key]
           when Regexp
-            case request_params[key]
+            param = request_params[key]
+            param ||= '' if key == :query # no query matches like an empty one
+            case param
             when String
-              if (match = value.match(request_params[key]))
+              if (match = value.match(param))
                 captures[key] = match.captures
               end
             when Regexp # for unstub on regex params
-              match = (value == request_params[key])
+              match = (value == param)
             end
             match
           else
@@ -304,6 +306,14 @@ module Excon
     end
 
     private
+
+    # turn a Hash :query into the query string stubs are matched on, but keep a
+    # Regexp, which is matched against that string
+    def normalize_stub_query(request_params)
+      return if !request_params.key?(:query) || request_params[:query].is_a?(Regexp)
+
+      request_params[:query] = Utils.query_string(request_params)[1...]
+    end
 
     # call counts for stubs, keyed by the stub object itself (not by equality,
     # so two identical stubs are counted apart); kept alongside Excon.stubs
