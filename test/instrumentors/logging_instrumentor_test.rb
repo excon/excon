@@ -59,6 +59,21 @@ class LoggingInstrumentorTest < Minitest::Test
     assert_equal ['request: http://127.0.0.1/logger?test=test', 'response: body'], logger.messages
   end
 
+  def test_logs_retry_of_request_with_io_body_as_a_request_line
+    Excon.stubs.clear
+    Excon.stub({ method: :put }, { body: 'error', status: 500 })
+    logger = TestLogger.new
+    connection = Excon.new('http://127.0.0.1:9292',
+                           instrumentor: Excon::LoggingInstrumentor, logger: logger, mock: true)
+
+    assert_raises(Excon::Error::InternalServerError) do
+      connection.request(method: :put, path: '/logger', body: StringIO.new('payload'),
+                         expects: 200, idempotent: true, retry_limit: 2)
+    end
+
+    assert_includes logger.messages, 'retry: http://127.0.0.1/logger'
+  end
+
   def test_default_logger_writes_logger_formatted_lines_to_stderr
     connection = Excon.new(
       'http://127.0.0.1:9292',

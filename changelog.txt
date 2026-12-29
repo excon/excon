@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- log a retried request as a request line in LoggingInstrumentor. Before, it logged the request body as if it were a response, and raised TypeError for a body that is not a String
 - match request headers in any letter case, including a Symbol Host and a caller proxy-connection. Middleware now receives an Excon::Headers, a header given in two spellings is sent once with its last value, and stubs match header names in any letter case. With :request_block, Transfer-Encoding given in two spellings in one headers hash now raises Excon::Error::InvalidHeaderValue. datum[:headers].fetch now returns nil for a missing header instead of raising KeyError, as it already does for response headers. Pass a block to fetch to raise your own error
 - without a proxy, edits to the headers hash after Excon.new are still sent. For an http:// request through a proxy excon copies that hash before adding proxy headers, so later edits are not sent
 - match a Regexp :query in Excon.stub against the query string, as for other request params such as :path. A request without a query is matched as an empty string. Before, the Regexp was dropped, so the stub matched only requests without a query
