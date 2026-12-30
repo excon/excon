@@ -77,6 +77,23 @@ class HeaderTest < Minitest::Test
     assert_equal 'got missing', @headers.fetch('missing') { |key| "got #{key}" }
   end
 
+  def test_fetch_missing_key_without_default_warns
+    error = assert_raises(Excon::Error::Warning) { @headers.fetch('Missing-Header') }
+    assert_match(/"Missing-Header".*KeyError/, error.message)
+  end
+
+  def test_fetch_missing_key_without_default_returns_nil
+    silence_warnings { assert_nil @headers.fetch('Missing-Header') }
+  end
+
+  def test_fetch_missing_key_with_nil_default_does_not_warn
+    assert_nil @headers.fetch('Missing-Header', nil)
+  end
+
+  def test_fetch_block_gets_the_key_as_given
+    assert_equal 'got Missing-Header', @headers.fetch('Missing-Header') { |key| "got #{key}" }
+  end
+
   def test_has_key_is_case_insensitive
     assert @headers.key?('EXACT-case')
     refute @headers.key?('missing')
