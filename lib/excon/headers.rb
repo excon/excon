@@ -79,8 +79,8 @@ module Excon
       return default unless default.equal?(SENTINEL)
 
       Excon.display_warning(
-        "Excon::Headers#fetch returned nil for the missing header #{key.inspect}, " \
-        'a future major version will raise KeyError. Use fetch(key, nil) or [] to keep getting nil.'
+        "Excon::Headers#fetch returned nil for the missing header #{key.inspect}. " \
+        'A future major version will raise KeyError. Use fetch(key, nil) or [] to keep getting nil.'
       )
       nil
     end
