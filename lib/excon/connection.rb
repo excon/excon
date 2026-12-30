@@ -587,6 +587,10 @@ module Excon
       end
 
       invalid_keys = params.keys - valid_keys
+      # @data also holds excon's own defaults, so only warn about keys that were changed from them
+      if validation == :connection
+        invalid_keys.reject! { |key| Excon::DEFAULTS.key?(key) && params[key] == Excon::DEFAULTS[key] }
+      end
       unless invalid_keys.empty?
         Excon.display_warning("Invalid Excon #{validation} keys: #{invalid_keys.map(&:inspect).join(', ')}")
 

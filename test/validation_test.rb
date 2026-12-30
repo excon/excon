@@ -27,6 +27,12 @@ class ValidationTest < Minitest::Test
     end
   end
 
+  def test_connection_new_warns_on_unknown_key_with_nil_value
+    assert_parameter_warning('connection', :foo) do
+      Excon.new('http://foo', foo: nil)
+    end
+  end
+
   def test_request_warns_on_invalid_keys
     connection = Excon.new('http://foo')
 
@@ -64,6 +70,32 @@ class ValidationTest < Minitest::Test
     end
   end
 
+  def test_connection_new_accepts_subset_of_default_middleware
+    subset = [Excon::Middleware::ResponseParser]
+    connection = Excon.new('http://foo', middlewares: subset)
+
+    assert_equal subset, connection.data[:middlewares]
+    # The defaults of the omitted middlewares stay in place.
+    assert_equal Excon.defaults[:retry_limit], connection.data[:retry_limit]
+  end
+
+  def test_connection_new_warns_on_changed_default_for_omitted_middleware
+    assert_parameter_warning('connection', :mock) do
+      Excon.new('http://foo', mock: true, middlewares: [Excon::Middleware::ResponseParser])
+    end
+  end
+
+  def test_connection_new_warns_on_excon_defaults_changed_for_omitted_middleware
+    original_defaults = Excon.defaults
+    Excon.defaults = original_defaults.merge(retry_limit: 9)
+
+    assert_parameter_warning('connection', :retry_limit) do
+      Excon.new('http://foo', middlewares: [Excon::Middleware::ResponseParser])
+    end
+  ensure
+    Excon.defaults = original_defaults
+  end
+
   # With custom middleware at request time
 
   def test_request_accepts_keys_valid_for_the_request_middleware
@@ -88,6 +120,22 @@ class ValidationTest < Minitest::Test
 
     assert_parameter_warning('connection', :foo) do
       connection.request(middlewares: Excon.defaults[:middlewares])
+    end
+  end
+
+  def test_request_accepts_subset_of_default_middleware
+    Excon.stub({}, {})
+    connection = Excon.new('http://foo', mock: true)
+    subset = [Excon::Middleware::ResponseParser, Excon::Middleware::Mock]
+
+    assert_equal 200, connection.request(middlewares: subset).status
+  end
+
+  def test_request_warns_on_changed_connection_default_for_omitted_middleware
+    connection = Excon.new('http://foo', retry_limit: 9)
+
+    assert_parameter_warning('connection', :retry_limit) do
+      connection.request(middlewares: [Excon::Middleware::ResponseParser])
     end
   end
 
