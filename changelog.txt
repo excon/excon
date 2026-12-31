@@ -17,6 +17,7 @@ Unreleased
 - include the address in the error for a refused connection on JRuby again, e.g. connect(2) for 127.0.0.1:80. It has been missing since 1.13.0, and still is under a fiber scheduler
 - match IPv6 addresses without brackets in no_proxy, e.g. ::1 or fc00::/7. Before, no_proxy=::1 was read as the host name 1, so requests to [::1] were sent through the proxy, and requests to any IPv4 address ending in .1 were not
 - raise Zlib::BufError, wrapped in Excon::Error::Socket, for a deflate body that ends early, as was already the case for gzip with Zlib::GzipFile::Error. Before, the part that could be decompressed was returned as if it was the whole body
+- skip a stub that matches a header when Excon.unstub or Excon.stub_for gets params without :headers, e.g. Excon.unstub({}). Before, they raised NoMethodError
 
 v1.25.0 2026-12-26
 ==================
