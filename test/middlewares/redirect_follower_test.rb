@@ -44,6 +44,20 @@ class RedirectFollowerTest < Minitest::Test
     assert_equal '/new', get('/old').body
   end
 
+  def test_returns_redirect_with_an_empty_location
+    # an empty Location names no other URI, so following it would re-request
+    # the same path until the redirect limit ran out
+    ['', '  '].each do |location|
+      Excon.stubs.clear
+      stub_redirect('/old', location)
+
+      response = get('/old')
+
+      assert_equal 301, response.status, "for Location #{location.inspect}"
+      assert_equal '/old', response.body, "for Location #{location.inspect}"
+    end
+  end
+
   def test_resolves_dot_segments_in_relative_location
     # ../bar/ is relative to /foo/baz/, so it resolves to /foo/bar/
     stub_redirect('/foo/baz/', '../bar/')
