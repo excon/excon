@@ -21,8 +21,10 @@ module Excon
 
       params = Utils.redact(params)
 
-      if name.include?('request')
-        info = "request: " + params[:scheme] + "://" + File.join(params[:host], params[:path])
+      event = name.split('.').last
+      # a retry is a request sent again, so datum is logged the same way
+      if %w[request retry].include?(event)
+        info = "#{event}: " + params[:scheme] + "://" + File.join(params[:host], params[:path])
 
         if params[:query]
           info << "?"
@@ -34,9 +36,8 @@ module Excon
           end
         end
       else
-        response_type = name.split('.').last
         if params[:body]
-          info = "#{response_type}: " + params[:body]
+          info = "#{event}: " + params[:body]
         end
       end
 

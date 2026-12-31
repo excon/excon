@@ -468,6 +468,15 @@ class MockStubRegistryTest < Minitest::Test
     assert_empty Excon.stubs
   end
 
+  def test_unstub_without_headers_skips_a_stub_that_matches_a_header
+    stub = Excon.stub({ path: '/x' }, {})
+    Excon.stub({ path: '/x', headers: { 'X-Test' => 'yes' } }, {})
+    Excon.stub({ path: '/x', headers: { 'X-Test' => /yes/ } }, {})
+
+    assert_same stub, Excon.unstub({ path: '/x' })
+    assert_equal 2, Excon.stubs.size
+  end
+
   def test_unstub_without_matching_stub_returns_nil
     assert_nil Excon.unstub({})
   end

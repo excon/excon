@@ -196,23 +196,24 @@ module Excon
       end
       normalize_stub_query(request_params)
       request_params[:headers] = Utils.request_headers(request_params[:headers]) if request_params[:headers]
+      headers = request_params[:headers] || {}
       Excon.stubs.each do |entry|
         stub, = entry
         captures = { headers: {} }
         headers_match = !stub.key?(:headers) || stub[:headers].keys.all? do |key|
           case value = stub[:headers][key]
           when Regexp
-            case request_params[:headers][key]
+            case headers[key]
             when String
-              if (match = value.match(request_params[:headers][key]))
+              if (match = value.match(headers[key]))
                 captures[:headers][key] = match.captures
               end
             when Regexp # for unstub on regex params
-              match = (value == request_params[:headers][key])
+              match = (value == headers[key])
             end
             match
           else
-            value == request_params[:headers][key]
+            value == headers[key]
           end
         end
         non_headers_match = (stub.keys - [:headers]).all? do |key|
