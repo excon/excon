@@ -3,6 +3,7 @@ Unreleased
 
 - return a redirect response with an empty Location header instead of following it. Before, the empty value resolved to the request URI, so a GET was usually re-issued until Excon::Errors::TooManyRedirects was raised. This also applies to a POST redirected with a 301, 302 or 303, which was followed with a GET to the same URI
 - resolve a relative Location such as ok, ../ok or ?page=2 against the request path when RedirectFollower follows a redirect on a UNIX socket. Before, the file path of the socket was put in front of it, e.g. /tmp/app.sock/ok
+- don't call :response_block with the body of a redirect that RedirectFollower follows. Before, that body came first, so a download streamed to a file started with the redirect's HTML. The body of a redirect that isn't followed is still yielded
 
 v1.26.0 2027-01-01
 ==================
