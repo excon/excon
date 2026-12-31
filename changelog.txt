@@ -1,6 +1,9 @@
 Unreleased
 ==========
 
+- log a retried request as a request line in LoggingInstrumentor. Before, it logged the request body as if it were a response, and raised TypeError for a body that is not a String. Also, an :instrumentor_name containing "request" no longer raises TypeError when a response is logged
+- read every element of a comma-separated response header such as Content-Encoding or Connection when an element is an empty quoted-string, e.g. `"", gzip`. Before, that element and the ones after it were dropped, so a gzip body was not decompressed and a `close` after it was not seen
+- warn when Excon::Headers#fetch gets a missing key with no default or block. It still returns nil, but a future major version will raise KeyError, as Hash does. A block now receives the key as given rather than downcased
 - make datum[:response][:headers] an Excon::Headers for stubbed and middleware-supplied responses, so middleware reads them in any letter case, and stubbed Symbol headers such as Location and Content-Encoding now take effect. fetch now returns nil for a missing header there instead of raising KeyError, as it already does for real responses
 - match request headers in any letter case, including a Symbol Host and a caller proxy-connection. Middleware now receives an Excon::Headers, a header given in two spellings is sent once with its last value, and stubs match header names in any letter case. With :request_block, Transfer-Encoding given in two spellings in one headers hash now raises Excon::Error::InvalidHeaderValue. datum[:headers].fetch now returns nil for a missing header instead of raising KeyError, as it already does for response headers. Pass a block to fetch to raise your own error
 - without a proxy, edits to the headers hash after Excon.new are still sent. For an http:// request through a proxy excon copies that hash before adding proxy headers, so later edits are not sent
@@ -15,6 +18,8 @@ Unreleased
 - include the address in the error for a refused connection on JRuby again, e.g. connect(2) for 127.0.0.1:80. It has been missing since 1.13.0, and still is under a fiber scheduler
 - match IPv6 addresses without brackets in no_proxy, e.g. ::1 or fc00::/7. Before, no_proxy=::1 was read as the host name 1, so requests to [::1] were sent through the proxy, and requests to any IPv4 address ending in .1 were not
 - raise Zlib::BufError, wrapped in Excon::Error::Socket, for a deflate body that ends early, as was already the case for gzip with Zlib::GzipFile::Error. Before, the part that could be decompressed was returned as if it was the whole body
+- skip a stub that matches a header when Excon.unstub or Excon.stub_for gets params without :headers, e.g. Excon.unstub({}). Before, they raised NoMethodError
+- don't warn about excon's own defaults when :middlewares leaves out some of the default middleware. Before, Excon.new(url, middlewares: [Excon::Middleware::ResponseParser]) warned about :idempotent, :mock, :retry_limit and others that the caller never set. A value that differs from excon's default still warns
 
 v1.25.0 2026-12-26
 ==================

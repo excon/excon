@@ -126,7 +126,7 @@ module Excon
 
       str = str.dup.strip
       str = binary_encode(str)
-      str.scan(/\G[\s,]*+((?:"(?:\\.|[^"])+?"|[^",])+)
+      str.scan(/\G[\s,]*+((?:"(?:\\.|[^"])*?"|[^",])+)
                     (?:,\s*|\Z)/xn).flatten
     end
 
