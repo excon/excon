@@ -49,6 +49,19 @@ module Excon
             # Without a Location there is nowhere to go, so return the response as is
             return @stack.response_call(datum) unless location
 
+            uri_parser = datum[:uri_parser] || Excon.defaults[:uri_parser]
+
+            base_uri = Excon::Utils.request_uri(datum)
+            uri = uri_parser.join(base_uri, location)
+
+            # Only a service on the UNIX socket may redirect to it. Otherwise a
+            # remote host could choose a request to send to a local service.
+            to_unix = uri.scheme.to_s.casecmp?(UNIX)
+            if to_unix && datum[:scheme] != UNIX
+              Excon.display_warning("Excon did not follow a redirect from #{datum[:scheme]}:// to unix://, as only a service on a UNIX socket may redirect to it.")
+              return @stack.response_call(datum)
+            end
+
             # A 301, 302 or 303 turns the request into a GET, except for a HEAD,
             # which stays a HEAD (RFC 9110 15.4.2-15.4.4) so no body is downloaded
             becomes_get = [301, 302, 303].include?(datum[:response][:status]) &&
@@ -68,11 +81,6 @@ module Excon
 
             datum[:redirects_remaining] -= 1
 
-            uri_parser = datum[:uri_parser] || Excon.defaults[:uri_parser]
-
-            base_uri = Excon::Utils.request_uri(datum)
-            uri = uri_parser.join(base_uri, location)
-
             # delete old/redirect response and remote_ip
             datum.delete(:response)
             datum.delete(:remote_ip)
@@ -80,6 +88,7 @@ module Excon
             params = datum.dup
             params.delete(:connection)
             params.delete(:password)
+            params.delete(:socket) unless to_unix
             params.delete(:stack)
             params.delete(:user)
 

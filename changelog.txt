@@ -1,6 +1,7 @@
 Unreleased
 ==========
 
+- (security) don't follow a redirect to a unix:// Location unless the current request already goes to a UNIX socket, and drop :socket when a redirect leaves the unix scheme. Before, with RedirectFollower and :socket set, a remote host could redirect excon to the local UNIX socket with a path and query it chose, and with a 307 or 308 the original method and body were sent too (GHSA-rp63-2xw4-h9vr). excon now warns and returns the redirect response. Affects 0.96.0 to 1.25.0
 - log a retried request as a request line in LoggingInstrumentor. Before, it logged the request body as if it were a response, and raised TypeError for a body that is not a String. Also, an :instrumentor_name containing "request" no longer raises TypeError when a response is logged
 - read every element of a comma-separated response header such as Content-Encoding or Connection when an element is an empty quoted-string, e.g. `"", gzip`. Before, that element and the ones after it were dropped, so a gzip body was not decompressed and a `close` after it was not seen
 - warn when Excon::Headers#fetch gets a missing key with no default or block. It still returns nil, but a future major version will raise KeyError, as Hash does. A block now receives the key as given rather than downcased

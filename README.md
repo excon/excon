@@ -341,6 +341,8 @@ Excon.get('unix:///ping', :socket => '/tmp/puma.sock')
 
 NOTE: Proxies will be ignored when using a Unix socket, since a Unix socket has to be local.
 
+NOTE: `Excon::Middleware::RedirectFollower` only follows a redirect to a `unix://` location when the request that was redirected went to a Unix socket itself. Otherwise it returns the redirect response, so a remote host can't send requests to a local service.
+
 ## Stubs
 
 You can stub out requests for testing purposes by enabling mock mode on a connection.

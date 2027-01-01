@@ -297,6 +297,130 @@ class RedirectFollowerTest < Minitest::Test
   end
 end
 
+# With :socket set, a redirect could reach the local service on that UNIX
+# socket. These tests use stubs, so the socket doesn't exist: each request is
+# recorded, and its :scheme and :socket say where it would have gone.
+class RedirectFollowerUnixSocketTest < Minitest::Test
+  include WithoutProxyEnv
+
+  SOCKET = '/tmp/excon-redirect-test.sock'
+  REMOTE = 'http://127.0.0.1:9292'
+
+  def setup
+    super
+    @requests = []
+  end
+
+  def teardown
+    Excon.stubs.clear
+    super
+  end
+
+  def test_does_not_follow_remote_redirect_back_to_unix_socket
+    [301, 302, 303, 307, 308].each do |status|
+      @requests.clear
+      stub_redirect('/start', "#{REMOTE}/hop", status)
+      stub_redirect('/hop', 'unix:///admin', status)
+      stub_ok('/admin')
+
+      response = silence_warnings { post('unix:///start', socket: SOCKET) }
+
+      assert_equal status, response.status
+      assert_equal %w[/start /hop], paths, "after a #{status}"
+    end
+  end
+
+  def test_does_not_follow_redirect_to_unix_socket_when_first_request_is_http
+    stub_redirect('/hop', 'unix:///admin')
+    stub_ok('/admin')
+
+    response = silence_warnings { post("#{REMOTE}/hop", socket: SOCKET) }
+
+    assert_equal 302, response.status
+    assert_equal %w[/hop], paths
+  end
+
+  # Dropping :socket from the request isn't enough here, as every new
+  # connection gets it from the defaults again
+  def test_does_not_follow_remote_redirect_to_unix_socket_from_defaults
+    defaults = Excon.defaults
+    Excon.defaults = defaults.merge(socket: SOCKET)
+    stub_redirect('/start', "#{REMOTE}/hop")
+    stub_redirect('/hop', 'unix:///admin')
+    stub_ok('/admin')
+
+    response = silence_warnings { post('unix:///start') }
+
+    assert_equal 302, response.status
+    assert_equal %w[/start /hop], paths
+  ensure
+    Excon.defaults = defaults
+  end
+
+  def test_matches_unix_scheme_in_any_letter_case
+    stub_redirect('/hop', 'UNIX:///admin')
+    stub_ok('/admin')
+
+    response = silence_warnings { post("#{REMOTE}/hop", socket: SOCKET) }
+
+    assert_equal 302, response.status
+    assert_equal %w[/hop], paths
+  end
+
+  def test_drops_socket_when_redirect_leaves_unix_socket
+    stub_redirect('/start', "#{REMOTE}/new")
+    stub_ok('/new')
+
+    assert_equal 200, post('unix:///start', socket: SOCKET).status
+    assert_equal 'http', @requests.last[:scheme]
+    refute @requests.last.key?(:socket)
+  end
+
+  def test_follows_redirects_within_unix_socket
+    ['/new', 'unix:///new'].each do |location|
+      @requests.clear
+      stub_redirect('/start', location)
+      stub_ok('/new')
+
+      assert_equal 200, post('unix:///start', socket: SOCKET).status, "to #{location}"
+      assert_equal %w[/start /new], paths, "to #{location}"
+      assert_equal ['unix', SOCKET], @requests.last.values_at(:scheme, :socket), "to #{location}"
+    end
+  end
+
+  private
+
+  def post(url, **params)
+    Excon.post(
+      url,
+      body: 'x=1',
+      middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower],
+      mock: true,
+      **params
+    )
+  end
+
+  def paths
+    @requests.map { |request| request[:path] }
+  end
+
+  def stub_redirect(path, location, status = 302)
+    stub_response(path, { headers: { 'Location' => location }, status: status })
+  end
+
+  def stub_ok(path)
+    stub_response(path, { status: 200 })
+  end
+
+  # Records the request as it was sent, since excon changes it afterwards
+  def stub_response(path, response)
+    Excon.stub({ path: path }) do |request|
+      @requests << request.dup
+      response
+    end
+  end
+end
+
 # redirecting.ru answers POST /first with a 303 to /second, and GET /second
 # with 'ok' only if the request has no body, no Content-Length and no
 # Transfer-Encoding (otherwise it dumps the request env as JSON). It answers
