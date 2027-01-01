@@ -1,7 +1,7 @@
 Unreleased
 ==========
 
-- return a redirect response with an empty Location header instead of following it. Before, the empty value resolved to the request URI, so the same request was re-issued until the redirect limit ran out and Excon::Errors::TooManyRedirects was raised
+- return a redirect response with an empty Location header instead of following it. Before, the empty value resolved to the request URI, so a GET was usually re-issued until Excon::Errors::TooManyRedirects was raised. This also applies to a POST redirected with a 301, 302 or 303, which was followed with a GET to the same URI
 - log a retried request as a request line in LoggingInstrumentor. Before, it logged the request body as if it were a response, and raised TypeError for a body that is not a String. Also, an :instrumentor_name containing "request" no longer raises TypeError when a response is logged
 - read every element of a comma-separated response header such as Content-Encoding or Connection when an element is an empty quoted-string, e.g. `"", gzip`. Before, that element and the ones after it were dropped, so a gzip body was not decompressed and a `close` after it was not seen
 - warn when Excon::Headers#fetch gets a missing key with no default or block. It still returns nil, but a future major version will raise KeyError, as Hash does. A block now receives the key as given rather than downcased

@@ -48,11 +48,11 @@ module Excon
         if datum.has_key?(:response)
           case datum[:response][:status]
           when 301, 302, 303, 307, 308
-            location = get_header(datum, 'Location')&.strip
+            location = get_header(datum, 'Location')
             # Without a Location there is nowhere to go, so return the response as is.
-            # An empty one would resolve to the request URI and be re-requested
-            # until the redirect limit ran out.
-            return @stack.response_call(datum) if location.nil? || location.empty?
+            # An empty one would resolve to the request URI and usually be
+            # re-requested until the redirect limit ran out.
+            return @stack.response_call(datum) if location.to_s.strip.empty?
 
             # A 301, 302 or 303 turns the request into a GET, except for a HEAD,
             # which stays a HEAD (RFC 9110 15.4.2-15.4.4) so no body is downloaded

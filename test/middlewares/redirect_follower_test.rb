@@ -58,6 +58,30 @@ class RedirectFollowerTest < Minitest::Test
     end
   end
 
+  def test_returns_redirect_with_an_empty_location_for_a_post
+    # following it would send a GET to the same path, which is not redirected
+    Excon.stub({ method: :post, path: '/old' }, { headers: { 'Location' => '' }, body: 'redirect', status: 303 })
+    Excon.stub({ method: :get, path: '/old' }, { body: 'followed', status: 200 })
+
+    response = Excon.post(
+      'http://127.0.0.1:9292',
+      path: '/old',
+      middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower],
+      mock: true
+    )
+
+    assert_equal 303, response.status
+    assert_equal 'redirect', response.body
+  end
+
+  def test_follows_location_given_as_a_uri
+    # a stub or middleware can supply a URI rather than a String
+    stub_redirect('/old', URI('http://127.0.0.1:9292/new'))
+    stub_ok('/new')
+
+    assert_equal '/new', get('/old').body
+  end
+
   def test_resolves_dot_segments_in_relative_location
     # ../bar/ is relative to /foo/baz/, so it resolves to /foo/bar/
     stub_redirect('/foo/baz/', '../bar/')
