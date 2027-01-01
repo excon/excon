@@ -470,8 +470,7 @@ module Excon
     # True if the server closes the connection after the response with these
     # headers. Connection is a list, so "close" can come with other options.
     def connection_close?(headers)
-      key = headers.keys.detect { |k| k.casecmp?('Connection') }
-      split_header_value(headers[key]).any? { |option| option.strip.casecmp?('close') }
+      split_header_value(Utils.response_headers(headers)['Connection']).any? { |option| option.strip.casecmp?('close') }
     end
 
     # The byte size of a request body, or nil if it can't be known up front:
@@ -607,6 +606,11 @@ module Excon
     end
 
     def response(datum={})
+      # A response set by the mock or another middleware carries a plain Hash.
+      # Copy it and its headers, so the middleware's own objects are left alone.
+      if datum[:response]
+        datum[:response] = datum[:response].merge(:headers => Utils.response_headers(datum[:response][:headers]).dup)
+      end
       datum[:stack].response_call(datum)
     rescue => error
       case error

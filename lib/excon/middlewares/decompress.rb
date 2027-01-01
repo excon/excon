@@ -20,11 +20,11 @@ module Excon
 
       def response_call(datum)
         body = datum[:response][:body]
-        if !(datum.key?(:response_block) || body.nil? || body.empty?) &&
-           (key = datum[:response][:headers].keys.detect { |k| k.casecmp?('Content-Encoding') })
+        headers = datum[:response][:headers] = Utils.response_headers(datum[:response][:headers])
+        if !(datum.key?(:response_block) || body.nil? || body.empty?) && headers.key?('Content-Encoding')
           limit = datum.fetch(:decompression_limit, Excon::DEFAULT_DECOMPRESSION_LIMIT)
           validate_limit(limit)
-          encodings = Utils.split_header_value(datum[:response][:headers][key])
+          encodings = Utils.split_header_value(headers['Content-Encoding'])
           if encodings&.last&.casecmp?('deflate')
             datum[:response][:body] = begin
               inflate(body, INFLATE_ZLIB_OR_GZIP, limit)
@@ -36,7 +36,7 @@ module Excon
             datum[:response][:body] = gunzip(body, limit)
             encodings.pop
           end
-          datum[:response][:headers][key] = encodings.join(', ')
+          headers['Content-Encoding'] = encodings.join(', ')
         end
         @stack.response_call(datum)
       end
