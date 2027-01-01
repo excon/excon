@@ -96,7 +96,7 @@ the server the connection is no longer needed. `Connection#reset` will simply cl
 
 Both one-off and persistent connections support many other options. The final options for a request are built up by starting with `Excon.defaults`, then merging in options from the connection and finally merging in any request options. In this way you have plenty of options on where and how to set options and can easily setup connections or defaults to match common options for a particular endpoint.
 
-Excon does not change the headers you pass in. Middleware sees `datum[:headers]` as an `Excon::Headers`, a Hash that looks up String and Symbol names in any letter case. Request headers override connection defaults, including their spelling. Within either hash, the first key keeps its spelling, type and position. The last value wins, except that Excon retains repeated Content-Length and Transfer-Encoding values for validation. Host comes first. As with a plain Hash, `keys` and `==` use the stored keys.
+Excon does not change the headers you pass in. Middleware sees `datum[:headers]` as an `Excon::Headers`, a Hash that looks up String and Symbol names in any letter case. Request headers override connection defaults, including their spelling. Within either hash, the first key keeps its spelling, type and position. The last value wins, except that Excon retains repeated Content-Length and Transfer-Encoding values for validation. Host comes first. As with a plain Hash, `keys` and `==` use the stored keys. `datum[:response][:headers]` is an `Excon::Headers` too, including for stubbed responses and responses set by middleware.
 
 Here are a few common examples:
 

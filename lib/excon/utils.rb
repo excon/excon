@@ -51,6 +51,14 @@ module Excon
       end
     end
 
+    # Returns an Excon::Headers as is, so repeated calls are cheap. Callers convert
+    # again because a middleware may have replaced the headers with a plain Hash.
+    def response_headers(headers)
+      return headers if headers.is_a?(Headers)
+
+      Headers.new.update(headers || {})
+    end
+
     # Redact sensitive info from provided data
     def redact(datum)
       datum = datum.dup

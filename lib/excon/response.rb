@@ -111,14 +111,14 @@ module Excon
 
       unless (['HEAD', 'CONNECT'].include?(datum[:method].to_s.upcase)) || NO_ENTITY.include?(datum[:response][:status])
 
-        if (key = datum[:response][:headers].keys.detect {|k| k.casecmp?('Transfer-Encoding') })
-          encodings = Utils.split_header_value(datum[:response][:headers][key])
+        if datum[:response][:headers].key?('Transfer-Encoding')
+          encodings = Utils.split_header_value(datum[:response][:headers]['Transfer-Encoding'])
           if (encoding = encodings.last) && encoding.casecmp?('chunked')
             transfer_encoding_chunked = true
             if encodings.length == 1
-              datum[:response][:headers].delete(key)
+              datum[:response][:headers].delete('Transfer-Encoding')
             else
-              datum[:response][:headers][key] = encodings[0...-1].join(', ')
+              datum[:response][:headers]['Transfer-Encoding'] = encodings[0...-1].join(', ')
             end
           end
         end
@@ -149,8 +149,8 @@ module Excon
           end
           parse_headers(socket, datum) # merge trailers into headers
         else
-          if (key = datum[:response][:headers].keys.detect {|k| k.casecmp?('Content-Length') })
-            content_length = datum[:response][:headers][key].to_i
+          if datum[:response][:headers].key?('Content-Length')
+            content_length = datum[:response][:headers]['Content-Length'].to_i
           end
 
           if (remaining = content_length)

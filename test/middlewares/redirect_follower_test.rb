@@ -37,6 +37,34 @@ class RedirectFollowerTest < Minitest::Test
     assert_equal '/new', get('/old').body
   end
 
+  def test_follows_symbol_location
+    Excon.stub({ path: '/old' }, { headers: { Location: '/new' }, status: 301 })
+    stub_ok('/new')
+
+    assert_equal '/new', get('/old').body
+  end
+
+  def test_follows_location_after_a_middleware_replaces_the_headers_with_a_hash
+    replacer = Class.new(Excon::Middleware::Base) do
+      define_method :response_call do |datum|
+        datum[:response][:headers] = datum[:response][:headers].to_h.transform_keys { |key| key.to_s.downcase }
+        super(datum)
+      end
+    end
+    stub_redirect('/old', '/new')
+    stub_ok('/new')
+
+    # the last middleware is the first to see the response
+    response = Excon.get(
+      'http://127.0.0.1:9292',
+      path: '/old',
+      mock: true,
+      middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower, replacer]
+    )
+
+    assert_equal '/new', response.body
+  end
+
   def test_follows_relative_location
     stub_redirect('/old', '/new')
     stub_ok('/new')
