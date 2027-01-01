@@ -414,6 +414,23 @@ class RedirectFollowerUnixSocketTest < Minitest::Test
     refute @requests.last.key?(:socket)
   end
 
+  def test_resolves_relative_location_against_request_path_on_unix_socket
+    {
+      'new' => ['/foo/new', nil],
+      '../new' => ['/new', nil],
+      '?page=2' => ['/foo/start', 'page=2']
+    }.each do |location, expected|
+      @requests.clear
+      Excon.stubs.clear
+      stub_ok(expected.first)
+      # the newest stub is matched first, and only the first request has page=1
+      stub_redirect('/foo/start', location, query: 'page=1')
+
+      assert_equal 200, post('unix:///foo/start?page=1', socket: SOCKET).status, "to #{location}"
+      assert_equal expected, @requests.last.values_at(:path, :query), "to #{location}"
+    end
+  end
+
   def test_follows_redirects_within_unix_socket
     ['/new', 'unix:///new'].each do |location|
       @requests.clear
@@ -442,8 +459,8 @@ class RedirectFollowerUnixSocketTest < Minitest::Test
     @requests.map { |request| request[:path] }
   end
 
-  def stub_redirect(path, location, status = 302)
-    stub_response(path, { headers: { 'Location' => location }, status: status })
+  def stub_redirect(path, location, status = 302, **match)
+    stub_response(path, { headers: { 'Location' => location }, status: status }, **match)
   end
 
   def stub_ok(path)
@@ -451,8 +468,8 @@ class RedirectFollowerUnixSocketTest < Minitest::Test
   end
 
   # Records the request as it was sent, since excon changes it afterwards
-  def stub_response(path, response)
-    Excon.stub({ path: path }) do |request|
+  def stub_response(path, response, **match)
+    Excon.stub({ path: path, **match }) do |request|
       @requests << request.dup
       response
     end
