@@ -72,4 +72,23 @@ class CannedResponseTest < Minitest::Test
 
     assert_equal({}, response.headers)
   end
+
+  def test_reused_response_with_excon_headers_is_decompressed_every_time
+    headers = Excon::Headers.new.update('Content-Encoding' => 'gzip')
+    canned = { body: Zlib.gzip('body'), headers: headers, status: 200 }
+    reuser = Class.new(Excon::Middleware::Base) do
+      define_method :request_call do |params|
+        params[:response] = canned
+        super(params)
+      end
+    end
+
+    bodies = Array.new(2) do
+      Excon.get('http://some-host.com/some-path', middlewares: [reuser] + Excon.defaults[:middlewares]).body
+    end
+
+    assert_equal %w[body body], bodies
+    # Decompress edits a copy, leaving the middleware's headers intact
+    assert_equal 'gzip', headers['Content-Encoding']
+  end
 end

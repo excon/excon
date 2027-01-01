@@ -607,9 +607,9 @@ module Excon
 
     def response(datum={})
       # A response set by the mock or another middleware carries a plain Hash.
-      # Copy it, so the middleware's own Hash is left alone.
+      # Copy it and its headers, so the middleware's own objects are left alone.
       if datum[:response]
-        datum[:response] = datum[:response].merge(:headers => Utils.response_headers(datum[:response][:headers]))
+        datum[:response] = datum[:response].merge(:headers => Utils.response_headers(datum[:response][:headers]).dup)
       end
       datum[:stack].response_call(datum)
     rescue => error
