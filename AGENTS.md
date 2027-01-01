@@ -63,7 +63,9 @@ Notes:
 ## Conventions
 
 - Add a line under "Unreleased" in `changelog.txt` for user-visible changes.
-- RuboCop (`bundle exec rubocop`) is configured but not enforced, and the
-  existing code has many offenses. Treat it as advisory: fix offenses in lines
-  you change, don't reformat code you aren't otherwise touching.
+- CI runs `bundle exec rubocop`, and new code must pass. `.rubocop_todo.yml`
+  lists, per cop, the files whose existing offenses are accepted; don't add
+  entries to it for new code. Shrinking it belongs in its own PR, not as a
+  side effect of unrelated changes. Its header has the command that
+  regenerates it.
 - Keep PRs focused; unrelated cleanup goes in its own PR.

@@ -9,9 +9,13 @@ gemspec
 
 gem 'rack', '>= 2.2.3'
 gem 'rackup'
-gem 'rubocop'
-gem 'rubocop-performance'
-gem 'rubocop-rake'
+
+# Pinned to minor versions: with no Gemfile.lock and NewCops enabled, a new
+# minor release can add offenses in CI. Raising these means regenerating
+# .rubocop_todo.yml.
+gem 'rubocop', '~> 1.93.0'
+gem 'rubocop-performance', '~> 1.27.0'
+gem 'rubocop-rake', '~> 0.7.1'
 
 # group :benchmark do
 #   gem 'em-http-request'
