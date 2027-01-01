@@ -53,7 +53,13 @@ module Excon
 
             uri_parser = datum[:uri_parser] || Excon.defaults[:uri_parser]
 
-            base_uri = Excon::Utils.request_uri(datum)
+            # For a UNIX socket, request_uri has the socket's file path before the
+            # request path, so a relative Location would resolve to a path under it
+            base_uri = if datum[:scheme] == UNIX
+                         "#{UNIX}://#{datum[:path]}#{Utils.query_string(datum)}"
+                       else
+                         Utils.request_uri(datum)
+                       end
             uri = uri_parser.join(base_uri, location)
 
             # Only a service on the UNIX socket may redirect to it. Otherwise a
