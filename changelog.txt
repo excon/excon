@@ -1,6 +1,8 @@
 Unreleased
 ==========
 
+- return a redirect response with an empty Location header instead of following it. Before, the empty value resolved to the request URI, so a GET was usually re-issued until Excon::Errors::TooManyRedirects was raised. This also applies to a POST redirected with a 301, 302 or 303, which was followed with a GET to the same URI
+
 v1.26.0 2027-01-01
 ==================
 

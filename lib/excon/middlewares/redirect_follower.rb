@@ -46,8 +46,10 @@ module Excon
           case datum[:response][:status]
           when 301, 302, 303, 307, 308
             location = get_header(datum, 'Location')
-            # Without a Location there is nowhere to go, so return the response as is
-            return @stack.response_call(datum) unless location
+            # Without a Location there is nowhere to go, so return the response as is.
+            # An empty one would resolve to the request URI and usually be
+            # re-requested until the redirect limit ran out.
+            return @stack.response_call(datum) if location.to_s.strip.empty?
 
             uri_parser = datum[:uri_parser] || Excon.defaults[:uri_parser]
 
