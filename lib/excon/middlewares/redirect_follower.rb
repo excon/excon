@@ -31,6 +31,29 @@ module Excon
         ]
       end
 
+      # Whether #response_call follows a response just read from a socket
+      def self.follow?(datum)
+        location = datum[:response][:headers]['Location'].to_s
+        [301, 302, 303, 307, 308].include?(datum[:response][:status]) &&
+          !location.strip.empty? &&
+          (datum[:scheme] == UNIX || !location.match?(/\A#{UNIX}:/i)) &&
+          !unrewindable_block?(datum)
+      end
+
+      # A 301, 302 or 303 turns the request into a GET, except for a HEAD,
+      # which stays a HEAD (RFC 9110 15.4.2-15.4.4) so no body is downloaded
+      def self.becomes_get?(datum)
+        [301, 302, 303].include?(datum[:response][:status]) &&
+          !datum[:method].to_s.casecmp?('HEAD')
+      end
+
+      # Unless the request becomes a GET, the body is sent again, but the first
+      # request has already read :request_block, so it has to be rewound
+      def self.unrewindable_block?(datum)
+        !becomes_get?(datum) && datum.has_key?(:request_block) &&
+          !datum[:request_block].respond_to?(:rewind)
+      end
+
       def request_call(datum)
         datum[:redirects_remaining] ||= datum[:redirect_limit] ||
                                         Excon::DEFAULT_REDIRECT_LIMIT
@@ -70,15 +93,7 @@ module Excon
               return @stack.response_call(datum)
             end
 
-            # A 301, 302 or 303 turns the request into a GET, except for a HEAD,
-            # which stays a HEAD (RFC 9110 15.4.2-15.4.4) so no body is downloaded
-            becomes_get = [301, 302, 303].include?(datum[:response][:status]) &&
-                          !datum[:method].to_s.casecmp?('HEAD')
-
-            # Otherwise the body is sent again, but the first request has already
-            # read :request_block, so it has to be rewound
-            resend_block = !becomes_get && datum.has_key?(:request_block)
-            if resend_block && !datum[:request_block].respond_to?(:rewind)
+            if RedirectFollower.unrewindable_block?(datum)
               Excon.display_warning('Excon requests with a :request_block must implement #rewind to follow a redirect that sends the body again.')
               return @stack.response_call(datum)
             end
@@ -88,6 +103,7 @@ module Excon
             end
 
             datum[:redirects_remaining] -= 1
+            becomes_get = RedirectFollower.becomes_get?(datum)
 
             # delete old/redirect response and remote_ip
             datum.delete(:response)
@@ -120,7 +136,7 @@ module Excon
             params[:user] = Utils.unescape_uri(uri.user) if uri.user
             params[:password] = Utils.unescape_uri(uri.password) if uri.password
 
-            params[:request_block].rewind if resend_block
+            params[:request_block].rewind if params.has_key?(:request_block)
             response = Excon::Connection.new(params).request
             datum.merge!({
               :remote_ip  => response.remote_ip,

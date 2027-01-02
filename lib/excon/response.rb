@@ -131,6 +131,14 @@ module Excon
           end
         end
 
+        # the body of a redirect that is followed is not part of the final one.
+        # RedirectFollower sees this response only if it comes after ResponseParser
+        if response_block &&
+           datum[:middlewares].drop_while {|m| m != Excon::Middleware::ResponseParser }.include?(Excon::Middleware::RedirectFollower) &&
+           Excon::Middleware::RedirectFollower.follow?(datum)
+          response_block = ->(_chunk, _remaining, _total) {}
+        end
+
         # without a :response_block (or when :expects would fail), buffer the body
         response_block ||= lambda { |chunk, _remaining, _total| datum[:response][:body] << chunk }
 

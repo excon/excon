@@ -480,6 +480,8 @@ end
 # with 'ok' only if the request has no body, no Content-Length and no
 # Transfer-Encoding (otherwise it dumps the request env as JSON). It answers
 # POST /307 and /308 with that status to /echo, which returns the request body.
+# GET /moved is a 302 to /second with the body 'moved'. GET /no_location and
+# /to_unix are 302s that aren't followed, with the path in words as the body.
 class RedirectFollowerPostTest < Minitest::Test
   include TestServer
   include WithoutProxyEnv
@@ -557,7 +559,69 @@ class RedirectFollowerPostTest < Minitest::Test
     end
   end
 
+  def test_response_block_gets_only_the_body_of_the_final_response
+    assert_equal [200, 'ok'], stream(:get, '/moved')
+  end
+
+  def test_response_block_gets_only_the_body_of_the_final_response_with_expects
+    assert_equal [200, 'ok'], stream(:get, '/moved', expects: [200, 302])
+  end
+
+  def test_response_block_gets_only_the_final_body_when_method_is_kept
+    assert_equal [200, 'Some_content'], stream(:post, '/307', request_block: Chunker.new('Some_', 'content'))
+  end
+
+  def test_response_block_gets_the_body_of_a_redirect_without_location
+    assert_equal [302, 'no location'], stream(:get, '/no_location')
+  end
+
+  def test_response_block_gets_the_body_of_a_redirect_with_an_empty_location
+    # the server of redirecting.ru would make an empty Location absolute
+    server = TCPServer.new('127.0.0.1', 0)
+    answer = Thread.new do
+      socket = server.accept
+      socket.readpartial(1024)
+      socket.write("HTTP/1.1 302 Found\r\nLocation: \r\nContent-Length: 5\r\n\r\nempty")
+      socket.close
+    end
+
+    assert_equal [302, 'empty'], stream(:get, '/', url: "http://127.0.0.1:#{server.addr[1]}")
+  ensure
+    answer&.kill
+    server&.close
+  end
+
+  def test_response_block_gets_the_body_of_a_redirect_to_a_unix_socket
+    result = silence_warnings { stream(:get, '/to_unix') }
+
+    assert_equal [302, 'to unix'], result
+  end
+
+  def test_response_block_gets_the_body_of_a_redirect_that_cannot_be_resent
+    chunks = ['Some_content']
+    result = silence_warnings { stream(:post, '/307', request_block: -> { chunks.shift.to_s }) }
+
+    assert_equal [307, 'resend'], result
+  end
+
+  def test_response_block_gets_the_body_when_response_parser_comes_later
+    # RedirectFollower doesn't see the response here, so it doesn't follow it
+    middlewares = [Excon::Middleware::RedirectFollower] + Excon.defaults[:middlewares]
+
+    assert_equal [302, 'moved'], stream(:get, '/moved', middlewares: middlewares)
+  end
+
   private
+
+  # Returns the status and everything the :response_block was given.
+  def stream(method, path, url: 'http://127.0.0.1:9292', middlewares: Excon.defaults[:middlewares] + [Excon::Middleware::RedirectFollower], **params)
+    streamed = +''
+    response = Excon.new(url, middlewares: middlewares).request(
+      method: method, path: path, response_block: ->(chunk, _remaining, _total) { streamed << chunk }, **params
+    )
+
+    [response.status, streamed]
+  end
 
   def post_first(path: '/first', **params)
     Excon.post(
