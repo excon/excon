@@ -60,7 +60,7 @@ module Excon
 
     if SENTINEL.respond_to? :assoc
       def assoc(obj)
-        @downcased.assoc(obj.downcase)
+        @downcased.assoc(obj.to_s.downcase)
       end
     end
 
