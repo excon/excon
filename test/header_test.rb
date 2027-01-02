@@ -31,6 +31,12 @@ class HeaderTest < Minitest::Test
     assert_equal %w[exact-case expected], @headers.assoc('exact-Case')
   end
 
+  def test_assoc_accepts_a_symbol_key
+    # like #[], #fetch and #key?, which all read Symbol header names
+    assert_equal %w[exact-case expected], @headers.assoc(:'Exact-Case')
+    assert_nil @headers.assoc(:'Missing-Header')
+  end
+
   def test_delete_is_case_insensitive
     @headers['Extra'] = 'yes'
 
